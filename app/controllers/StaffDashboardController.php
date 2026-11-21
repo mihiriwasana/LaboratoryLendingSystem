@@ -32,9 +32,15 @@ class StaffDashboardController extends Controller
             'onLoanCount'    => $equipment->countByAvailability('OnLoan'),
             'overdueCount'   => $loans->countByStatus('Overdue'),
             'dueSoonCount'   => $loans->countDueSoon(self::DUE_SOON_DAYS),
+            //bar chart: issued / returned per day for the last 7 days
+            'activity'       => $loans->activityLastDays(7),
             //tables
             'overdueLoans' => $loans->overdueList(),
             'dueSoonLoans' => $loans->dueSoonList(self::DUE_SOON_DAYS),
+            //Send Reminder pop-up: loans that already got a reminder today (duplicate warning, FR20) + result messages
+            'remindedToday' => (new Notification())->sentTodayLoanIds(),
+            'success'       => flash('success'),
+            'error'         => flash('error'),
 
 
     ],'staff'); //staff <layout-staff class="php"></layout-staff>

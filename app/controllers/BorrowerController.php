@@ -7,6 +7,9 @@
  */
 class BorrowerController extends Controller
 {
+    const PER_PAGE = 10;   // rows shown per page
+
+
     /* =====================================================================
      * MANAGE BORROWERS PAGE - show list (+ Add / Edit form when requested)
      * ===================================================================== */
@@ -18,6 +21,11 @@ class BorrowerController extends Controller
 
         $model  = new Borrower();
         $search = trim($_GET['q'] ?? '');
+        $page   = (int) ($_GET['page'] ?? 1);   // which page of results (1 = first)
+
+        // Pagination: count the matching rows, then fetch only this page's rows
+        $total = $model->countSearch($search);
+        $pager = paginate($total, $page, self::PER_PAGE);
 
         // Default: form closed
         $form = $form ?? ['open' => false, 'id' => 0, 'student_id' => '', 'name' => '',
@@ -31,7 +39,8 @@ class BorrowerController extends Controller
             if ($b) {
                 $form = ['open' => true, 'id' => (int) $b['borrower_id'],
                          'student_id' => $b['student_staff_id'], 'name' => $b['full_name'],
-                         'email' => $b['email'], 'contact' => (string) $b['contact_number'], 'errors' => []];
+                         'email' => $b['email'], 'contact' => (string) $b['contact_number'], 'errors' => [],
+                         'registered_by' => $b['registered_by_name'] ?? ''];
             }
         }
 
@@ -40,7 +49,8 @@ class BorrowerController extends Controller
             'crumb'     => 'Borrowers',
             'active'    => 'borrowers',
             'user'      => Auth::user(),
-            'borrowers' => $model->search($search),
+            'borrowers' => $model->search($search, $pager['perPage'], $pager['offset']),
+            'pager'     => $pager,
             'search'    => $search,
             'form'      => $form,
             'success'   => flash('success'),
@@ -100,8 +110,35 @@ class BorrowerController extends Controller
             $model->update($id, $studentId, $name, $email, $contact);
             flash('success', 'Borrower updated successfully.');
         } else {
-            $model->create($studentId, $name, $email, $contact);
+            $model->create($studentId, $name, $email, $contact, (int) Auth::user()['id']);   // remember who registered the borrower
             flash('success', 'Borrower registered successfully.');
+        }
+        $this->redirect('staff/borrowers');
+    }
+
+    /* =====================================================================
+     * MANAGE BORROWERS PAGE - delete (only borrowers who never borrowed)
+     * ===================================================================== */
+
+    public function delete(): void
+    {
+        // Delete one borrower; refused when they have any loan history so past loan records stay complete
+        $this->requireRole(User::ROLE_STAFF);
+        if (!verify_csrf()) {
+            flash('error', 'Your session has expired. Please try again.');
+            $this->redirect('staff/borrowers');
+        }
+
+        $model    = new Borrower();
+        $borrower = $model->findById((int) ($_POST['borrower_id'] ?? 0));
+
+        if (!$borrower) {
+            flash('error', 'That borrower could not be found.');
+        } elseif ($model->hasLoans((int) $borrower['borrower_id'])) {
+            flash('error', 'Delete failed. This borrower has loan records and cannot be deleted.');
+        } else {
+            $model->delete((int) $borrower['borrower_id']);
+            flash('success', 'Borrower deleted successfully.');
         }
         $this->redirect('staff/borrowers');
     }

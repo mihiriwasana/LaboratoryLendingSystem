@@ -34,47 +34,54 @@ class User
     }
 
     /* =====================================================================
-     * SECTION 2: ADMIN PAGE - Manage Staff Accounts  (used by AdminController)
+     * SECTION 2: ADMIN PAGE - Manage User Accounts  (used by AdminController)
      * ===================================================================== */
 
-    /** Staff accounts (not administrators), optionally filtered by name or email. */
-    public function listStaff(string $search = ''): array
+    /** User accounts the administrator manages (everyone except the Administrator), optionally filtered by name or email. */
+    public function listUsers(string $search = ''): array
     {
         // Rows for the staff table; the search box adds a LIKE filter on name/email
-        $sql = 'SELECT user_id, full_name, email, is_active FROM users WHERE role = ?';
-        $params = [self::ROLE_STAFF];
+        $sql = 'SELECT user_id, full_name, email, role, is_active FROM users WHERE role <> ?';
+        $params = [self::ROLE_ADMIN];
         if ($search !== '') {
             $sql .= ' AND (full_name LIKE ? OR email LIKE ?)';
             $like = '%' . addcslashes($search, '%_\\') . '%';
             array_push($params, $like, $like);
         }
-        $stmt = $this->db->prepare($sql . ' ORDER BY full_name');
+        $stmt = $this->db->prepare($sql . ' ORDER BY role ASC, full_name');
         $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
     /** @return array{total:int, active:int, inactive:int} */
-    public function staffCounts(): array
+    public function userCounts(): array
     {
         // Numbers for the three summary cards (Total / Active / Inactive)
-        $stmt = $this->db->prepare(
-            'SELECT COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active
-             FROM users WHERE role = ?'
-        );
-        $stmt->execute([self::ROLE_STAFF]);
+        $stmt = $this->db->prepare('SELECT COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active FROM users WHERE role <> ?');
+        $stmt->execute([self::ROLE_ADMIN]);
         $row = $stmt->fetch();
         $total = (int) $row['total'];
         $active = (int) $row['active'];
         return ['total' => $total, 'active' => $active, 'inactive' => $total - $active];
     }
 
-    public function findStaffById(int $id): ?array
+    public function findManagedById(int $id): ?array
     {
-        // Get one staff member by ID (used to fill the Edit form); null if not a staff account
+        // Get one managed account (not the Administrator) by ID, for the Edit form and the admin actions; null if not found
         $stmt = $this->db->prepare(
-            'SELECT user_id, full_name, email, is_active FROM users WHERE user_id = ? AND role = ?'
+            'SELECT user_id, full_name, email, role, is_active FROM users WHERE user_id = ? AND role <> ?'
         );
-        $stmt->execute([$id, self::ROLE_STAFF]);
+        $stmt->execute([$id, self::ROLE_ADMIN]);
+        return $stmt->fetch() ?: null;
+    }
+
+    public function findById(int $id): ?array
+    {
+        // Get one account (any role) for the Profile page; the password hash is never selected
+        $stmt = $this->db->prepare(
+            'SELECT user_id, full_name, email, role, is_active, created_at FROM users WHERE user_id = ?'
+        );
+        $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
     }
 
@@ -96,27 +103,42 @@ class User
         return (int) $this->db->lastInsertId();
     }
 
-    public function updateStaff(int $id, string $fullName, string $email): void
+    public function updateUser(int $id, string $fullName, string $email): void
     {
         // Save changes from the Edit form (name and email only)
-        $stmt = $this->db->prepare(
-            'UPDATE users SET full_name = ?, email = ? WHERE user_id = ? AND role = ?'
-        );
-        $stmt->execute([$fullName, $email, $id, self::ROLE_STAFF]);
+        $stmt = $this->db->prepare('UPDATE users SET full_name = ?, email = ? WHERE user_id = ?');
+        $stmt->execute([$fullName, $email, $id]);
     }
 
     public function setActive(int $id, bool $active): void
     {
-        // Activate (true) or deactivate (false) a staff account
-        $stmt = $this->db->prepare('UPDATE users SET is_active = ? WHERE user_id = ? AND role = ?');
-        $stmt->execute([$active ? 1 : 0, $id, self::ROLE_STAFF]);
+        // Activate (true) or deactivate (false) a user account
+        $stmt = $this->db->prepare('UPDATE users SET is_active = ? WHERE user_id = ?');
+        $stmt->execute([$active ? 1 : 0, $id]);
     }
 
     public function resetPassword(int $id, string $password): void
     {
-        // Replace a staff member's password with a new hashed one
-        $stmt = $this->db->prepare('UPDATE users SET password_hash = ? WHERE user_id = ? AND role = ?');
-        $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $id, self::ROLE_STAFF]);
+        // Replace a user's password with a new hashed one
+        $stmt = $this->db->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?');
+        $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+    }
+
+    public function passwordMatches(int $id, string $password): bool
+    {
+        // True if the given plain password matches this user's stored hash (used by Change Password)
+        $stmt = $this->db->prepare('SELECT password_hash FROM users WHERE user_id = ?');
+        $stmt->execute([$id]);
+        $hash = $stmt->fetchColumn();
+        return $hash !== false && password_verify($password, (string) $hash);
+    }
+
+    public function activeAdminCount(): int
+    {
+        // How many Administrator accounts are active (the last one must never be deactivated)
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM users WHERE role = ? AND is_active = 1');
+        $stmt->execute([self::ROLE_ADMIN]);
+        return (int) $stmt->fetchColumn();
     }
 
     /* =====================================================================

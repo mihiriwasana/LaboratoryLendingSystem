@@ -16,51 +16,90 @@ body {
     color: #212529;
 }
 
-/* ========== LOGIN PAGE: brand panel, login box, buttons ========== */
+/* ========== LOGIN PAGE: page background, login card, buttons ========== */
 
-.brand-panel {
-    background: linear-gradient(90deg, var(--brand-coral) 0%, #9b6c67 30%, #5b5653 55%, var(--brand-deep) 100%);
-    color: #fff;
-    padding: 2.5rem 2.75rem;
-}
-
-.brand-title {
-    font-size: 0.95rem;
-    font-weight: 700;
-}
-
-.brand-divider {
-    border-top: 2px solid rgba(255, 255, 255, 0.6);
-    opacity: 1;
-    margin: 0;
-}
-
-.brand-tagline {
-    font-size: clamp(2.25rem, 3.6vw, 3.25rem);
-    font-weight: 300;
-    line-height: 1.2;
-    margin-bottom: 1.5rem;
-}
-
-.login-box {
-    width: 100%;
-    max-width: 400px;
+/* Whole page: soft pale teal-grey gradient, card centred */
+.login-page {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 2rem 1rem;
+    overflow: hidden;
+    background: linear-gradient(135deg, #8dbbbc 0%, #78aaac 100%);
+}
+
+/* Faint lab photo behind everything, like a watermark (swap the file in public/assets/img to change it) */
+.login-page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../img/Beeker.jpg") center / cover no-repeat;
+    opacity: 0.28;
+    filter: grayscale(1);
+    pointer-events: none;
+}
+
+/* The login card */
+.login-box {
+    position: relative;
+    z-index: 1;   /* keeps the card above the background layers */
+    width: 100%;
+    max-width: 440px;
+    padding: 2.25rem 2.25rem 2rem;
+    background: #fff;
+    border-radius: 14px;
+    border-top: 5px solid var(--brand-teal);
+    box-shadow: 0 14px 44px rgba(10, 35, 38, 0.25);
+}
+
+.login-logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 1rem;
+    border-radius: 18px;
+    background: #e5f0ef;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.login-logo-icon {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: var(--brand-teal);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.login-eyebrow {
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #4f6f72;
+    margin-bottom: 0.35rem;
+    line-height: 1.5;
+    text-wrap: balance;   /* the long system name wraps into two even lines */
 }
 
 .login-heading {
-    font-size: 2.4rem;
-    font-weight: 300;
+    text-align: center;
+    font-size: 2rem;
+    font-weight: 600;
     color: var(--brand-heading);
     margin-bottom: 0.4rem;
 }
 
 .login-subtitle {
+    text-align: center;
     font-size: 0.875rem;
     color: var(--text-muted);
-    margin-bottom: 2.25rem;
+    margin-bottom: 1.75rem;
 }
-
 .login-box .form-label {
     font-size: 0.875rem;
     font-weight: 600;
@@ -110,14 +149,6 @@ a.btn {
     align-items: center;
     justify-content: center;
 }
-/* On small screens the brand panel becomes a slim header */
-@media (max-width: 991.98px) {
-    .brand-panel {
-        padding: 1.5rem;
-    }
-}
-
-
 /* ========== SHARED (login + admin): alert icons ========== */
 .alert-icon {
     display: flex;
@@ -227,8 +258,8 @@ label.required::after {
 }
 
 /* ===== ADMIN PAGE: page headings ===== */
-.page-title { font-size: 2rem; font-weight: 300; color: var(--brand-heading); margin-bottom: .15rem; }
-.page-subtitle { font-size: .85rem; color: var(--text-muted); margin-bottom: 1.25rem; }
+.page-title { font-size: 2rem; font-weight: 700; color: var(--brand-heading); margin-bottom: .15rem; }
+.page-subtitle { font-size: 1rem; color: var(--text-muted); margin-bottom: 1.25rem; }
 
 /* ===== ADMIN PAGE: summary cards ===== */
 .stat-card {
@@ -238,12 +269,12 @@ label.required::after {
 .stat-total { border-top-color: var(--brand-teal); }
 .stat-active { border-top-color: #2e7d4f; }
 .stat-inactive { border-top-color: #6c757d; }
-.stat-label { font-size: .8rem; color: var(--text-muted); }
+.stat-label { font-size: .95rem; font-weight: 600; color: var(--text-muted); }
 .stat-value { font-size: 2rem; font-weight: 300; line-height: 1.2; }
 
 /* ===== ADMIN PAGE: staff table + status pills ===== */
 .table-card { background: #fff; border: 1px solid #dee2e6; border-radius: 4px; overflow-x: auto; }
-.table-card thead th { background: #eef1ef; font-size: .8rem; font-weight: 700; border-bottom: 0; }
+.table-card thead th { background: #eef1ef; font-size: .95rem; font-weight: 700; border-bottom: 0; }
 .table-card td, .table-card th { padding: .7rem 1rem; }
 .table-card a, .table-card .btn-link { color: var(--brand-teal-dark); }
 
@@ -257,9 +288,7 @@ label.required::after {
 }
 /* Keep Reset Password in the same column whether the word is Activate or Deactivate */
 .table-card .action-status {
-    min-width: 5.5rem;
     text-align: left;
-    margin-left: .75rem;
 }
 
 
@@ -275,7 +304,7 @@ label.required::after {
     background: #fff; border: 1px solid #dee2e6; border-radius: 4px;
     box-shadow: 0 2px 8px rgba(0,0,0,.12); padding: 1.25rem 1.5rem;
 }
-.form-card-title { font-size: 1.25rem; font-weight: 300; color: var(--brand-heading); margin-bottom: 1rem; }
+.form-card-title { font-size: 1.25rem; font-weight: 700; color: var(--brand-heading); margin-bottom: 1rem; }
 .form-card .form-label, .modal .form-label { font-size: .85rem; font-weight: 700; margin-bottom: .3rem; }
 .form-card .form-control:focus, .modal .form-control:focus {
     border-color: var(--brand-teal); box-shadow: 0 0 0 .2rem rgba(31, 92, 96, .2);
@@ -301,10 +330,280 @@ label.required::after {
 .pill-duesoon { background: #fbefd5; color: #8a5a00; }
 .pill-available { background: #dff0e5; color: #1f6b3d; }
 .pill-onloan    { background: #dcebea; color: var(--brand-heading); }
+.pill-returned  { background: #eceeee; color: #4a5557; }
+
+/* ===== Borrower History: filter buttons (All / Current / Overdue / Returned / Renewed) ===== */
+.filter-pill { display: inline-block; padding: .4rem 1.3rem; border: 1px solid #d5dcdc; border-radius: 999px;
+               background: #fff; color: var(--brand-heading); text-decoration: none; font-size: .9rem; }
+.filter-pill:hover { background: #eef5f5; color: var(--brand-heading); }
+.filter-pill.active { background: var(--brand-teal); border-color: var(--brand-teal); color: #fff; font-weight: 600; }
 
 
-.section-title { font-size: 1.25rem; font-weight: 300; color: var(--brand-heading); margin-bottom: .6rem; }
+/* ===== Pager under list tables: teal instead of Bootstrap blue ===== */
+.pagination .page-link { color: var(--brand-teal-dark); }
+.pagination .page-item.active .page-link { background: var(--brand-teal); border-color: var(--brand-teal); color: #fff; }
+.pagination .page-link:focus { box-shadow: 0 0 0 .2rem rgba(31, 92, 96, .2); }
+
+
+.section-title { font-size: 1.25rem; font-weight: 700; color: var(--brand-heading); margin-bottom: .6rem; }
+/* Loan Details summary: label above each value (larger and darker than the old small grey text) */
+.detail-label { font-size: .95rem; font-weight: 500; color: #4a5557; margin-bottom: .15rem; }
+.form-card .detail-label + .fw-semibold { font-size: 1.05rem; }
 
 .sidebar-link.disabled { opacity: .6; cursor: not-allowed; }
 .sidebar-link.disabled:hover { background: transparent; }
 
+/* ===== Issue Loan page: borrower type-ahead list + "Selected" label ===== */
+.lookup-results { position: absolute; z-index: 20; left: 0; right: 0; margin-top: .25rem; background: #fff;
+                  border: 1px solid #d5dcdc; border-radius: .5rem; box-shadow: 0 6px 16px rgba(0, 0, 0, .08);
+                  max-height: 260px; overflow-y: auto; }
+.lookup-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; text-align: left; background: none; color: inherit; border: 0; padding: .6rem .9rem; border-bottom: 1px solid #eef1f1; }
+.lookup-item:last-child { border-bottom: 0; }
+.lookup-name { font-weight: 500; }
+.lookup-code { color: #6b7678; font-size: .85rem; white-space: nowrap; }
+.lookup-item:hover, .lookup-item:focus { background: #eef5f5; }
+.lookup-empty { padding: .6rem .9rem; color: var(--text-muted); }
+/* ===== Date boxes: shows "22 Nov 2026" with a calendar button; the real date field sits hidden behind it ===== */
+.date-field { position: relative; }
+.date-native, .date-native:disabled { position: absolute; left: 0; top: 0; width: 100%; height: 2.4rem; opacity: 0; pointer-events: none; }   /* top is set by app.js to sit on the visible box */
+.date-display { cursor: pointer; padding-right: 2.75rem; background-color: #fff; }
+.date-display:read-only { background-color: #fff; }
+.date-display:disabled { background-color: #e9ecef; cursor: default; }
+.date-button { position: absolute; right: .5rem; top: 0; width: 2rem; height: 2rem; border: 0; border-radius: .4rem; background: transparent;
+               color: var(--brand-teal); display: flex; align-items: center; justify-content: center; padding: 0; }
+.date-button:hover { background: #e6efef; }
+/* red border when the real field is wrong (the message below it comes from the field itself) */
+.date-native.is-invalid + .date-display, .was-validated .date-native:invalid + .date-display { border-color: #dc3545; }
+
+/* Chosen borrower / equipment: a card that takes the search box's place (badge, name + ID, X to clear) */
+.select-card { display: flex; align-items: center; gap: .85rem; padding: .5rem .75rem; min-height: 3rem;
+               background: #f1f7f6; border: 1px solid var(--brand-teal); border-radius: .5rem; }
+.select-card[hidden] { display: none; }
+.select-card-badge { flex: 0 0 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--brand-teal); color: #fff;
+                     display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; }
+.select-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.select-card-text strong { color: var(--brand-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-card-text small { color: #4a5557; }
+.select-card-clear { flex: 0 0 auto; width: 1.8rem; height: 1.8rem; border: 0; border-radius: 50%; background: transparent;
+                     color: #5b6769; font-size: 1.4rem; line-height: 1; padding: 0; }
+.select-card-clear:hover { background: #dcebea; color: var(--brand-heading); }
+
+/* (older boxed style, no longer used on Issue Loan) */
+.lookup-field { padding-right: 2.75rem; }
+#borrower-code[readonly], #equipment-code[readonly], .lookup-field[readonly] { background-color: #f1f4f4; color: var(--brand-heading); cursor: default; }
+.lookup-results { min-width: 320px; }                                          /* the search box is short, the list needs room for names */
+.lookup-clear { position: absolute; top: 50%; right: .6rem; transform: translateY(-50%); width: 1.8rem; height: 1.8rem;
+                border: 0; border-radius: 50%; background: transparent; color: #5b6769; font-size: 1.4rem; line-height: 1; padding: 0; }
+.lookup-clear:hover { background: #e6efef; color: var(--brand-heading); }
+.lookup-clear[hidden] { display: none; }
+
+
+/* ===== Small icons in front of Edit / View / History links and buttons ===== */
+.action-icon { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
+
+
+/* ===== Action icons: soft round buttons that fill with teal on hover ===== */
+.table-card td a.btn-link,
+.table-card td button.btn-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.1rem; height: 2.1rem;
+    border-radius: 50%;
+    background: #eef5f5;
+    color: var(--brand-teal-dark);
+    text-decoration: none;
+    transition: background .15s, color .15s, transform .15s;
+}
+.table-card td .btn-link:hover { background: var(--brand-teal); color: #fff; transform: translateY(-1px); }
+
+/* ===== Pop-up with one text size for the message, labels, boxes and error text, and no line above the buttons ===== */
+.modal-uniform .modal-body p,
+.modal-uniform .form-label,
+.modal-uniform .form-control,
+.modal-uniform .invalid-feedback { font-size: .95rem; }
+.modal-uniform .form-control::placeholder { font-size: .95rem; color: #8a9396; }
+.modal-uniform .modal-footer { border-top: 0; padding-top: 0; }
+
+/* Pop-up message text: dark enough to read easily (replaces the pale grey "text-muted") */
+.modal-lead { color: #2b3638; font-size: .95rem; line-height: 1.5; }
+
+/* ===== Password box with a show / hide eye button (Reset Password pop-up) ===== */
+.password-field { position: relative; }
+.password-field .form-control,
+.password-field .form-control.is-invalid,
+.was-validated .password-field .form-control:invalid,
+.was-validated .password-field .form-control:valid {
+    padding-right: 2.75rem;
+    background-image: none;      /* hide Bootstrap's own red ! / green tick so it does not sit on top of the eye button */
+}
+.password-toggle {
+    position: absolute; top: 0; right: 0; width: 2.75rem; height: calc(1.5em + .75rem + 2px);
+    display: flex; align-items: center; justify-content: center;
+    border: 0; background: none; color: var(--text-muted); cursor: pointer;
+}
+.password-toggle:hover, .password-toggle:focus-visible { color: var(--brand-teal-dark); }
+.password-toggle .action-icon { width: 1.15em; height: 1.15em; }
+
+/* ===== Active / Inactive toggle switch (Administrator dashboard, Status column) ===== */
+.status-switch {
+    position: relative; flex: 0 0 auto;
+    width: 46px; height: 26px; padding: 0; border: 0; border-radius: 999px;
+    background: #b9c1c4; cursor: pointer; transition: background .2s ease;
+}
+.status-switch::after {                     /* the round knob */
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 20px; height: 20px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform .2s ease;
+}
+.status-switch.is-on { background: #2e9e5b; }
+.status-switch.is-on::after { transform: translateX(20px); }
+.status-switch:hover { filter: brightness(0.95); }
+.status-switch:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.status-switch-label { font-size: .85rem; font-weight: 600; min-width: 4.5rem; }
+.status-switch-label.text-active { color: #1f6b3d; }
+.status-switch-label.text-inactive { color: #6c757d; }
+
+/* ===== Success / Warning pop-up (partials/flash_modal.php) ===== */
+.flash-dialog { max-width: 420px; }
+.flash-dialog .modal-content { border: 0; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); }
+.flash-dialog .modal-body { padding: 2.25rem 2rem 2rem; }
+.flash-icon {
+    width: 88px; height: 88px; margin: 0 auto 1.25rem; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; border: 4px solid;
+}
+.flash-icon.flash-success { border-color: #d8efe2; color: #3fa66b; }
+.flash-icon.flash-warning { border-color: #fbe6c2; color: #e8a33d; }
+.flash-svg { width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.flash-svg circle { fill: currentColor; }
+.flash-title { font-size: 1.7rem; font-weight: 700; color: #4a4f52; margin-bottom: .6rem; }
+.flash-message { color: #666; margin-bottom: 1.5rem; }
+
+/* Delete turns red on hover too */
+.table-card td .btn-link.btn-delete:hover { background: #c0392b; color: #fff; }
+
+/* Deactivate turns red on hover, so it stands out from the safe actions */
+.table-card .action-status[data-active="1"]:hover { background: #c0392b; }
+
+/* ===== Top bar profile menu: avatar + name open a menu with the account details and Log Out ===== */
+.profile-toggle { display: flex; align-items: center; gap: .6rem; background: none; border: 0;
+                  padding: .3rem .6rem; border-radius: .6rem; color: inherit; }
+.profile-toggle:hover, .profile-toggle[aria-expanded="true"] { background: #eef5f5; }
+.profile-toggle:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.profile-chevron { width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 2;
+                   stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.profile-toggle[aria-expanded="true"] .profile-chevron { transform: rotate(180deg); }
+.profile-menu { min-width: 16rem; padding: .25rem 0; border: 1px solid #dee2e6; border-radius: .6rem;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.profile-menu-head { padding: .75rem 1rem; line-height: 1.35; }
+.profile-logout, .profile-item { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; color: var(--brand-teal-dark); font-weight: 600; }
+.profile-item:hover, .profile-item:focus { background: #eef5f5; color: var(--brand-teal-dark); }
+/* Profile page: larger avatar and a narrower card */
+.user-avatar-xl { width: 72px; height: 72px; flex: 0 0 72px; font-size: 1.5rem; }
+.profile-card { max-width: 640px; }
+.profile-details dt { color: var(--text-muted); font-weight: 600; font-size: .85rem; margin-bottom: .6rem; }
+.profile-details dd { margin-bottom: .6rem; }
+.profile-logout:hover, .profile-logout:focus { background: #fbe3e1; color: #a52a1f; }
+/* Avatar pictures (public/assets/img/avatars): fill the round frame, cropped to a circle */
+.user-avatar { overflow: hidden; }
+.user-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.user-avatar-lg { width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.15rem; }   /* larger initials in the menu */
+
+
+
+
+/* ===== Borrower History: summary card, counts, empty state, two-line table cells ===== */
+.history-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.5rem; padding: .8rem 1.1rem .8rem 1.25rem;
+                   background: #fff; border: 1px solid #dee2e6; border-radius: .75rem; }
+.history-badge { flex: none; width: 3rem; height: 3rem; font-size: 1.05rem; }
+.history-who { flex: 0 1 auto; min-width: 0; margin-right: 3rem; }   /* only as wide as the name and contact line, so the counts sit right beside it */
+.history-name { font-size: 1.1rem; line-height: 1.25; font-weight: 700; color: var(--brand-heading); }
+.history-contact { color: #4a5557; font-size: .9rem; line-height: 1.3; }
+/* the three counts: plain numbers separated by thin lines (no boxes) */
+.history-tiles { display: flex; }
+.history-tile { min-width: 6rem; padding: .15rem 1.5rem; text-align: center; line-height: 1.2; border-left: 1px solid #e1e7e7; }
+.history-tile strong { display: block; font-size: 1.3rem; font-weight: 700; color: var(--brand-heading); }
+.history-tile span { font-size: .85rem; color: #6b7678; }
+.history-tile.is-alert strong { color: #b42318; }
+.cell-sub { font-size: .85rem; color: #6b7678; }
+.btn-soft, .table-card a.btn-soft { background: #e3efed; color: var(--brand-heading); border: 0; font-weight: 500; text-decoration: none !important; }
+.btn-soft:hover, .table-card a.btn-soft:hover { background: #d3e6e3; color: var(--brand-heading); text-decoration: none !important; }
+#history-lookup .form-control { height: 100%; }   /* the search box is exactly as tall as the Search button beside it */
+
+/* Notifications page: whole row is clickable */
+.table-card tr.row-link{cursor:pointer}
+
+/* ===== Staff dashboard: overview strip (one card, four figures) ===== */
+.overview-strip { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid #dee2e6; border-radius: .75rem; overflow: hidden; }
+.overview-item { padding: 1.1rem 1.5rem; border-left: 1px solid #e1e7e7; border-top: 4px solid transparent; display: flex; flex-direction: column; }
+.overview-item:first-child { border-left: 0; }
+.overview-item strong { font-size: 2.1rem; font-weight: 600; line-height: 1.1; color: var(--brand-heading); }
+.overview-item span { font-weight: 600; margin-top: .15rem; }
+.overview-item small { color: var(--text-muted); }
+.overview-item.is-available { border-top-color: #2e7d4f; }
+.overview-item.is-onloan    { border-top-color: var(--brand-teal); }
+.overview-item.is-duesoon   { border-top-color: #b7791f; }
+.overview-item.is-overdue   { border-top-color: #c0392b; }
+.overview-item.is-overdue strong { color: #c0392b; }
+@media (max-width: 767px) { .overview-strip { grid-template-columns: repeat(2, 1fr); } .overview-item:nth-child(3) { border-left: 0; } }
+
+/* ===== Staff dashboard: soft summary tiles, cards and charts ===== */
+.dash-tile { display: block; text-decoration: none; border-radius: .75rem; padding: 1rem 1.15rem .8rem; border: 1px solid transparent; position: relative; transition: transform .12s, box-shadow .12s; }
+.dash-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.08); }
+.dash-tile .tile-icon { position: absolute; top: .9rem; right: 1rem; opacity: .85; }
+.dash-tile .tile-icon .action-icon { width: 30px; height: 30px; }
+.dash-tile .tile-body { display: flex; flex-direction: column; }
+.dash-tile .tile-label { font-size: .85rem; font-weight: 600; }
+.dash-tile strong { font-size: 2.2rem; font-weight: 700; line-height: 1.15; }
+.dash-tile .tile-link { display: block; margin-top: .35rem; font-size: .8rem; font-weight: 600; }
+.tile-available { background: #e3f3ea; color: #1f6b3e; border-color: #c6e5d3; }
+.tile-onloan    { background: #dff0ee; color: #1b5a57; border-color: #bfdedb; }
+.tile-duesoon   { background: #fbefd5; color: #8a5a00; border-color: #f2dcab; }
+.tile-overdue   { background: #fbe3df; color: #a5281b; border-color: #f2c4bd; }
+.dash-card { background: #fff; border: 1px solid #dee2e6; border-radius: .75rem; padding: 1.1rem 1.25rem; height: 100%; }
+.dash-card-title { font-size: 1rem; font-weight: 700; color: var(--brand-heading); margin-bottom: .9rem; }
+.donut-wrap { position: relative; width: 150px; height: 150px; margin: .25rem auto .75rem; }
+.donut { width: 100%; height: 100%; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.donut-center strong { font-size: 1.6rem; color: var(--brand-heading); line-height: 1.1; }
+.donut-center span { font-size: .75rem; color: var(--text-muted); }
+.chart-legend { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; justify-content: center; gap: 1.25rem; flex-wrap: wrap; font-size: .85rem; }
+.chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .4rem; }
+.bar-chart { display: flex; align-items: flex-end; gap: .5rem; height: 170px; padding-top: 1rem; border-bottom: 1px solid #dee2e6; }
+.bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.bar-pair { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
+.bar { width: 40%; max-width: 18px; min-height: 2px; border-radius: 4px 4px 0 0; font-size: .7rem; font-weight: 600; text-align: center; color: var(--brand-heading); position: relative; }
+.bar-issued { background: var(--brand-teal); }
+.bar-returned { background: #9fcfc8; }
+.bar-day { text-align: center; font-size: .75rem; color: var(--text-muted); padding-top: .35rem; margin-bottom: -1.5rem; }
+.bar-chart { margin-bottom: 1.75rem; }
+.bar-num { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 2px; }
+
+/* ===== Issue Equipment: chosen items as table rows, each with its own due date ===== */
+.item-date { width: 11rem; }
+#item-list .form-control { height: 2.3rem; padding-top: .2rem; padding-bottom: .2rem; font-size: .9rem; }
+#item-list .item-code, #item-list .item-category, #item-list .item-issued { color: #4a5557; }
+#item-list td { padding-top: .45rem; padding-bottom: .45rem; }
+/* Issue Equipment: the Borrower card and the Equipment search box are the same height, so the two columns line up */
+.form-card .select-card { height: 3rem; padding-top: .25rem; padding-bottom: .25rem; }
+#borrower-lookup, #equipment-lookup { height: 3rem; }
+/* Issue Equipment: the read-only Issue Date box is the same width as the Due Date boxes */
+
+/* Borrower History: close button at the right end of the borrower card (goes back to the empty search page) */
+.history-close { margin-left: auto; align-self: center; width: 1.9rem; height: 1.9rem; display: inline-flex; align-items: center; justify-content: center;
+                 border-radius: 50%; color: #4a5557; text-decoration: none; font-size: 1.3rem; line-height: 1; }
+.history-close:hover { background: #dcebea; color: var(--brand-heading); }
+/* Borrower History: search box and button the same height; even spacing between search, card, filters and table */
+#history-lookup .form-control, .history-search-btn { height: 2.9rem; }
+.history-summary { margin-bottom: 1rem !important; }
+.history-summary + .d-flex { margin-bottom: 1rem !important; }
+.filter-pill { padding-top: .35rem; padding-bottom: .35rem; }
+
+/* Loan Details: the row of the loan that was opened is lightly highlighted */
+.table-card tr.row-current > td { background: #f1f8f6; }
+/* Issue Records: the list of item names under "n items" stays on one line */
+.records-names { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Dashboard Quick Actions: a small picture before each label */
+.quick-btn { display: flex; align-items: center; justify-content: center; gap: .55rem; }
+.quick-icon { width: 18px; height: 18px; flex: none; }
+/* Breadcrumb: "Home" is a link back to the dashboard */
+.breadcrumb-home { color: var(--text-muted); text-decoration: none; }
+.breadcrumb-home:hover { color: var(--brand-heading); text-decoration: underline; }

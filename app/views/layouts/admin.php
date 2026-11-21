@@ -34,30 +34,19 @@ $initials = mb_substr($initials, 0, 2);
             </div>
         </div>
         <nav class="sidebar-nav">
-            <a href="<?= url('admin/dashboard') ?>" class="sidebar-link active">Dashboard</a>
+            <a href="<?= url('admin/dashboard') ?>" class="sidebar-link active">User Management</a>
         </nav>
     </aside>
 
     <!-- MAIN COLUMN -->
     <div class="app-main">
-        <!-- TOP BAR: breadcrumb, logged-in user, Log Out -->
+        <!-- TOP BAR: breadcrumb and the profile menu (name, role, Log Out) -->
         <header class="app-topbar">
             <nav aria-label="breadcrumb" class="small">
-                <span class="text-muted">Home</span> &rsaquo; <strong><?= e($crumb ?? 'Dashboard') ?></strong>
+                <a href="<?= url('admin/dashboard') ?>" class="breadcrumb-home">Home</a> &rsaquo; <strong><?= e($crumb ?? 'User Management') ?></strong>
             </nav>
-            <div class="d-flex align-items-center gap-3">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="user-avatar"><?= e($initials) ?></span>
-                    <div class="lh-sm">
-                        <div class="fw-semibold small"><?= e($user['name']) ?></div>
-                        <div class="text-muted topbar-role">Administrator</div>
-                    </div>
-                </div>
-                <form action="<?= url('logout') ?>" method="POST" class="mb-0">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-underline">Log Out</button>
-                </form>
-            </div>
+            <?php /* Profile menu: avatar + name open a small menu with Log Out (shared partial) */ ?>
+            <?php $roleLabel = 'Administrator'; $avatarImage = 'admin.svg'; require APP_ROOT . '/views/partials/user_menu.php'; ?>
         </header>
 
         <!-- PAGE CONTENT: the admin page view is inserted here -->
@@ -67,6 +56,7 @@ $initials = mb_substr($initials, 0, 2);
     </div>
 </div>
 
+<?php /* Success / Warning pop-up (filled in by app.js) */ require APP_ROOT . '/views/partials/flash_modal.php'; ?>
 <script src="<?= asset('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
 <script src="<?= asset('js/app.js') ?>"></script>
 </body>

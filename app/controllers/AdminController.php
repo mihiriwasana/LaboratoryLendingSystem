@@ -1,8 +1,8 @@
 <?php
 /**
- * ADMIN PAGE controller - Manage Staff Accounts.
+ * ADMIN PAGE controller - Manage User Accounts (Administrators and Laboratory Staff).
  *
- * Requirements: UC02 Manage Staff Accounts, FR04 (create, view, search, edit, activate,
+ * Requirements: UC02 Manage User Accounts, FR04 (create, view, search, edit, activate,
  * deactivate, reset password; unique email). Also NFR02 (server-side validation, prepared
  * statements), NFR04 (role checked on every action), NFR06 (messages next to the field),
  * NFR10 (accounts are deactivated, never deleted).
@@ -10,8 +10,8 @@
  * Page: /admin/dashboard   View: app/views/admin/dashboard.php   Layout: layouts/admin.php
  *
  * Sections in this file:
- *   1. DASHBOARD PAGE       - staff list, summary cards, search, Add / Edit form
- *   2. ADD / EDIT STAFF     - save the form (create or update)
+ *   1. DASHBOARD PAGE       - user list, summary cards, search, Add / Edit form
+ *   2. ADD / EDIT USER      - save the form (create or update)
  *   3. ACTIVATE / DEACTIVATE
  *   4. RESET PASSWORD
  */
@@ -35,23 +35,24 @@ class AdminController extends Controller
 
         // Decide whether the Add / Edit form is open
         if ($form === null) {
-            $form = ['open' => false, 'id' => 0, 'name' => '', 'email' => '', 'errors' => []];
+            $form = ['open' => false, 'id' => 0, 'name' => '', 'email' => '', 'role' => User::ROLE_STAFF, 'errors' => []];
             if (isset($_GET['add'])) {
                 $form['open'] = true;
             } elseif (isset($_GET['edit'])) {
-                $staff = $users->findStaffById((int) $_GET['edit']);
+                $staff = $users->findManagedById((int) $_GET['edit']);
                 if ($staff) {
                     $form = ['open' => true, 'id' => (int) $staff['user_id'],
-                             'name' => $staff['full_name'], 'email' => $staff['email'], 'errors' => []];
+                             'name' => $staff['full_name'], 'email' => $staff['email'], 'role' => $staff['role'], 'errors' => []];
                 }
             }
         }
 
         $this->view('admin/dashboard', [
-            'title'   => 'Administrator Dashboard',
+            'title'   => 'User Management',
+            'crumb'   => 'User Management',
             'user'    => Auth::user(),
-            'staff'   => $users->listStaff($search),
-            'counts'  => $users->staffCounts(),
+            'accounts' => $users->listUsers($search),
+            'counts'  => $users->userCounts(),
             'search'  => $search,
             'form'    => $form,
             'success' => flash('success'),
@@ -75,10 +76,11 @@ class AdminController extends Controller
         $name = trim($_POST['full_name'] ?? '');
         $email = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
+        $role = $_POST['role'] ?? User::ROLE_STAFF;      // chosen on the Add form; the role of an existing account is never changed
         $errors = [];
 
-        if ($id > 0 && !$users->findStaffById($id)) {
-            flash('error', 'That staff account no longer exists.');
+        if ($id > 0 && !$users->findManagedById($id)) {
+            flash('error', 'That user account no longer exists.');
             $this->redirect('admin/dashboard');
         }
 
@@ -96,6 +98,10 @@ class AdminController extends Controller
             $errors['email'] = 'This email address is already registered.';
         }
 
+        if ($id === 0 && $role !== User::ROLE_STAFF) {      // only Laboratory Staff can be created here (there is one Administrator; Manager comes later)
+            $errors['role'] = 'Please select the user role.';
+        }
+
         if ($id === 0) {
             if ($password === '') {
                 $errors['password'] = 'Initial password is required.';
@@ -105,16 +111,16 @@ class AdminController extends Controller
         }
 
         if ($errors) {
-            $this->dashboard(['open' => true, 'id' => $id, 'name' => $name, 'email' => $email, 'errors' => $errors]);
+            $this->dashboard(['open' => true, 'id' => $id, 'name' => $name, 'email' => $email, 'role' => $role, 'errors' => $errors]);
             return;
         }
 
         if ($id > 0) {
-            $users->updateStaff($id, $name, $email);
-            flash('success', 'Staff account updated.');
+            $users->updateUser($id, $name, $email);
+            flash('success', 'User account updated successfully.');
         } else {
-            $users->create($name, $email, $password, User::ROLE_STAFF);
-            flash('success', 'Staff account created.');
+            $users->create($name, $email, $password, $role);
+            flash('success', 'User account created successfully.');
         }
         $this->redirect('admin/dashboard');
     }
@@ -131,15 +137,26 @@ class AdminController extends Controller
         $this->requireCsrf();
 
         $users = new User();
-        $staff = $users->findStaffById((int) ($_POST['user_id'] ?? 0));
+        $staff = $users->findManagedById((int) ($_POST['user_id'] ?? 0));
         if (!$staff) {
-            flash('error', 'That staff account no longer exists.');
+            flash('error', 'That user account no longer exists.');
             $this->redirect('admin/dashboard');
         }
 
         $activate = !$staff['is_active'];
+
+        // Safeguards: an administrator cannot deactivate their own account, and the last active administrator must stay active
+        if (!$activate && (int) $staff['user_id'] === (int) Auth::user()['id']) {
+            flash('error', 'You cannot deactivate your own account.');
+            $this->redirect('admin/dashboard');
+        }
+        if (!$activate && $staff['role'] === User::ROLE_ADMIN && $users->activeAdminCount() <= 1) {
+            flash('error', 'The last active administrator cannot be deactivated.');
+            $this->redirect('admin/dashboard');
+        }
+
         $users->setActive((int) $staff['user_id'], $activate);
-        flash('success', $staff['full_name'] . ($activate ? ' has been activated.' : ' has been deactivated.'));
+        flash('success', $activate ? 'User account activated successfully.' : 'User account deactivated successfully.');
         $this->redirect('admin/dashboard');
     }
 
@@ -155,16 +172,19 @@ class AdminController extends Controller
         $this->requireCsrf();
 
         $users = new User();
-        $staff = $users->findStaffById((int) ($_POST['user_id'] ?? 0));
+        $staff = $users->findManagedById((int) ($_POST['user_id'] ?? 0));
         $password = $_POST['password'] ?? '';
+        $confirm  = $_POST['password_confirm'] ?? '';
 
         if (!$staff) {
-            flash('error', 'That staff account no longer exists.');
+            flash('error', 'That user account no longer exists.');
         } elseif (strlen($password) < self::MIN_PASSWORD_LENGTH) {
-            flash('error', 'Password must be at least ' . self::MIN_PASSWORD_LENGTH . ' characters.');
+            flash('error', 'Password reset failed. Password must be at least ' . self::MIN_PASSWORD_LENGTH . ' characters.');
+        } elseif ($password !== $confirm) {
+            flash('error', 'Password reset failed. The two passwords do not match.');     // confirm field (server-side check)
         } else {
             $users->resetPassword((int) $staff['user_id'], $password);
-            flash('success', 'Password reset for ' . $staff['full_name'] . '.');
+            flash('success', 'Password reset successful.');
         }
         $this->redirect('admin/dashboard');
     }

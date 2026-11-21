@@ -40,10 +40,10 @@ $initials = mb_substr($initials, 0, 2);
             'dashboard' => ['Dashboard',        'staff/dashboard', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'],
             'borrowers' => ['Borrowers',        'staff/borrowers', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.3c2 .8 3.5 2.6 3.5 5.7"/>'],
             'equipment' => ['Equipment',        'staff/equipment','<path d="M9 3h6"/> <path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>'],              
-            'issue'     => ['Issue Loan',       null,              '<path d="M12 5v14M5 12h14"/>'],
-            'history'   => ['Borrower History', null,              '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-            'notify'    => ['Notifications',    null,              '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'],
-            'reports'   => ['Reports',          null,              '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
+            'issue'     => ['Issue Equipment',     'staff/issue-loan', '<path d="M12 5v14M5 12h14"/>'],
+            'history'   => ['Borrower History', 'staff/history',   '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+            'notify'    => ['Notifications',    'staff/notifications', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'],
+            'reports'   => ['Reports',          'staff/reports',   '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
         ];
         ?>
         <nav class="sidebar-nav">
@@ -62,24 +62,13 @@ $initials = mb_substr($initials, 0, 2);
 
     <!-- MAIN COLUMN -->
     <div class="app-main">
-        <!-- TOP BAR: breadcrumb, logged-in user, Log Out -->
+        <!-- TOP BAR: breadcrumb and the profile menu (name, role, Log Out) -->
         <header class="app-topbar">
             <nav aria-label="breadcrumb" class="small">
-                <span class="text-muted">Home</span> &rsaquo; <strong><?= e($crumb ?? 'Dashboard') ?></strong>
+                <a href="<?= url('staff/dashboard') ?>" class="breadcrumb-home">Home</a> &rsaquo; <strong><?= e($crumb ?? 'Dashboard') ?></strong>
             </nav>
-            <div class="d-flex align-items-center gap-3">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="user-avatar"><?= e($initials) ?></span>
-                    <div class="lh-sm">
-                        <div class="fw-semibold small"><?= e($user['name']) ?></div>
-                        <div class="text-muted topbar-role">Laboratory Staff</div>
-                    </div>
-                </div>
-                <form action="<?= url('logout') ?>" method="POST" class="mb-0">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-underline">Log Out</button>
-                </form>
-            </div>
+            <?php /* Profile menu: avatar + name open a small menu with Log Out (shared partial) */ ?>
+            <?php $roleLabel = 'Laboratory Staff'; require APP_ROOT . '/views/partials/user_menu.php'; ?>
         </header>
 
         <!-- PAGE CONTENT: the admin page view is inserted here -->
@@ -89,6 +78,7 @@ $initials = mb_substr($initials, 0, 2);
     </div>
 </div>
 
+<?php /* Success / Warning pop-up (filled in by app.js) */ require APP_ROOT . '/views/partials/flash_modal.php'; ?>
 <script src="<?= asset('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
 <script src="<?= asset('js/app.js') ?>"></script>
 </body>

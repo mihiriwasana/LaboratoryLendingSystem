@@ -11,6 +11,8 @@ class EquipmentController extends Controller
     // Choices for the Category and Condition drop-downs (change the list here if needed)
     const CATEGORIES = ['Electronics', 'Optics', 'Mechanical', 'Chemistry', 'Physics', 'Other'];
     const CONDITIONS = ['Good', 'Fair', 'Damaged'];
+    const PER_PAGE = 10;   // rows shown per page
+
 
     /* =====================================================================
      * MANAGE EQUIPMENT PAGE - show list (+ Register / Edit form when requested)
@@ -22,11 +24,17 @@ class EquipmentController extends Controller
         $this->requireRole(User::ROLE_STAFF);
 
         $model = new Equipment();
+        (new Loan())->refreshoverdueStatus();     // so the Overdue filter and loan details are up to date (FR18)
 
         // Filters from the URL (only accept known values)
         $q            = trim($_GET['q'] ?? '');
         $category     = in_array($_GET['category'] ?? '', self::CATEGORIES, true) ? $_GET['category'] : '';
-        $availability = in_array($_GET['availability'] ?? '', ['Available', 'OnLoan'], true) ? $_GET['availability'] : '';
+        $availability = in_array($_GET['availability'] ?? '', ['Available', 'OnLoan', 'Overdue'], true) ? $_GET['availability'] : '';
+        $page         = (int) ($_GET['page'] ?? 1);   // which page of results (1 = first)
+
+        // Pagination: count the matching rows, then fetch only this page's rows
+        $total = $model->countSearch($q, $category, $availability);
+        $pager = paginate($total, $page, self::PER_PAGE);
 
         // Default: form closed
         $form = $form ?? ['open' => false, 'id' => 0, 'code' => '', 'name' => '', 'category' => '',
@@ -41,7 +49,7 @@ class EquipmentController extends Controller
                 $form = ['open' => true, 'id' => (int) $e['equipment_id'], 'code' => $e['equipment_code'],
                          'name' => $e['name'], 'category' => $e['category'], 'condition' => $e['condition_status'],
                          'days' => (string) $e['default_loan_days'], 'availability' => $e['availability_status'],
-                         'errors' => []];
+                         'errors' => [], 'registered_by' => $e['registered_by_name'] ?? ''];
             }
         }
 
@@ -50,7 +58,9 @@ class EquipmentController extends Controller
             'crumb'        => 'Equipment',
             'active'       => 'equipment',
             'user'         => Auth::user(),
-            'items'        => $model->search($q, $category, $availability),
+            'nextCode'     => $model->nextCode(),                // suggested code for a new item
+            'items'        => $model->search($q, $category, $availability, $pager['perPage'], $pager['offset']),
+            'pager'        => $pager,
             'categories'   => self::CATEGORIES,
             'conditions'   => self::CONDITIONS,
             'q'            => $q,
@@ -113,13 +123,56 @@ class EquipmentController extends Controller
             return;
         }
 
+        // ---- soft duplicate warning (new items only): same name + category already exists ----
+        // Not an error: a lab can own several units of one item, each with its own code. Staff must confirm to continue.
+        $confirmKey = sha1(mb_strtolower($name) . '|' . $category);        // confirmation only counts for THIS name + category
+        if ($id === 0 && ($_POST['confirm_duplicate'] ?? '') !== $confirmKey) {
+            $same = $model->countSameName($name, $category);
+            if ($same > 0) {
+                $warning = $same === 1
+                    ? 'This equipment already exists in ' . $category . '. Do you want to register another unit?'
+                    : 'This equipment already exists ' . $same . ' times in ' . $category . '. Do you want to register another unit?';
+                $this->index(['open' => true, 'id' => 0, 'code' => $code, 'name' => $name, 'category' => $category,
+                              'condition' => $condition, 'days' => $daysRaw, 'availability' => 'Available',
+                              'errors' => [], 'warning' => $warning, 'confirm_key' => $confirmKey]);
+                return;
+            }
+        }
+
         // ---- save ----
         if ($id > 0) {
             $model->update($id, $code, $name, $category, $condition, $days);
             flash('success', 'Equipment updated successfully.');
         } else {
-            $model->create($code, $name, $category, $condition, $days);
+            $model->create($code, $name, $category, $condition, $days, (int) Auth::user()['id']);   // remember who registered the item
             flash('success', 'Equipment registered successfully.');
+        }
+        $this->redirect('staff/equipment');   // back to the full list (the success message confirms the save)
+    }
+
+    /* =====================================================================
+     * MANAGE EQUIPMENT PAGE - delete (only items that were never loaned)
+     * ===================================================================== */
+
+    public function delete(): void
+    {
+        // Delete one equipment item; refused when it has any loan history so past loan records stay complete
+        $this->requireRole(User::ROLE_STAFF);
+        if (!verify_csrf()) {
+            flash('error', 'Your session has expired. Please try again.');
+            $this->redirect('staff/equipment');
+        }
+
+        $model = new Equipment();
+        $item  = $model->findById((int) ($_POST['equipment_id'] ?? 0));
+
+        if (!$item) {
+            flash('error', 'That equipment item could not be found.');
+        } elseif ($model->hasLoans((int) $item['equipment_id'])) {
+            flash('error', 'Delete failed. This item has loan records and cannot be deleted.');
+        } else {
+            $model->delete((int) $item['equipment_id']);
+            flash('success', 'Equipment deleted successfully.');
         }
         $this->redirect('staff/equipment');
     }
