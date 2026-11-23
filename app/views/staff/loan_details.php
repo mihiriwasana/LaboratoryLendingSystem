@@ -66,7 +66,7 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
             }
             $label = $it['equipment_name'] . ' (' . $it['equipment_code'] . ')';
             ?>
-            <tr class="<?= (int) $it['loan_id'] === (int) $loan['loan_id'] ? 'row-current' : '' ?>">
+            <tr>
                 <td class="fw-semibold"><?= e(loan_ref((int) $it['loan_id'])) ?></td>
                 <td>
                     <div class="fw-semibold"><?= e($it['equipment_name']) ?></div>

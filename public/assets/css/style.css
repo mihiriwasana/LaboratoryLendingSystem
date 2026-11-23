@@ -597,8 +597,6 @@ label.required::after {
 .history-summary + .d-flex { margin-bottom: 1rem !important; }
 .filter-pill { padding-top: .35rem; padding-bottom: .35rem; }
 
-/* Loan Details: the row of the loan that was opened is lightly highlighted */
-.table-card tr.row-current > td { background: #f1f8f6; }
 /* Issue Records: the list of item names under "n items" stays on one line */
 .records-names { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Dashboard Quick Actions: a small picture before each label */
