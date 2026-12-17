@@ -426,6 +426,11 @@ label.required::after {
 /* Pop-up message text: dark enough to read easily (replaces the pale grey "text-muted") */
 .modal-lead { color: #2b3638; font-size: .95rem; line-height: 1.5; }
 
+/* Label + value list inside a pop-up (Send Reminder) */
+.modal-details { font-size: .95rem; }
+.modal-details dt { font-weight: 500; color: #4a5557; }
+.modal-details dd { font-weight: 600; margin-bottom: .5rem; overflow-wrap: anywhere; }
+
 /* ===== Password box with a show / hide eye button (Reset Password pop-up) ===== */
 .password-field { position: relative; }
 .password-field .form-control,
@@ -524,6 +529,19 @@ label.required::after {
 .history-tile span { font-size: .85rem; color: #6b7678; }
 .history-tile.is-alert strong { color: #b42318; }
 .cell-sub { font-size: .85rem; color: #6b7678; }
+/* Needs Attention (staff dashboard): same fixed column widths in both tabs */
+.loan-table { table-layout: fixed; min-width: 800px; }
+.loan-table th:nth-child(1) { width: 22%; }
+.loan-table th:nth-child(2) { width: 25%; }
+.loan-table th:nth-child(3) { width: 21%; }
+.loan-table th:nth-child(4) { width: 17%; }
+.loan-table th:nth-child(5) { width: 15%; }
+/* Count on each tab, label under the due date, and the Show all button */
+.tab-count { margin-left: .3rem; font-weight: 700; }
+.due-pill { margin-top: .25rem; padding: .1rem .6rem; font-size: .8rem; }
+.show-all-btn { display: block; width: 100%; padding: .65rem; border: 0; border-top: 1px solid #dee2e6; background: #fff;
+                color: var(--brand-teal-dark); font-weight: 600; font-size: .9rem; }
+.show-all-btn:hover { background: #eef5f5; }
 .btn-soft, .table-card a.btn-soft { background: #e3efed; color: var(--brand-heading); border: 0; font-weight: 500; text-decoration: none !important; }
 .btn-soft:hover, .table-card a.btn-soft:hover { background: #d3e6e3; color: var(--brand-heading); text-decoration: none !important; }
 #history-lookup .form-control { height: 100%; }   /* the search box is exactly as tall as the Search button beside it */

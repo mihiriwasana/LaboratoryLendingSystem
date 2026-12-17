@@ -159,8 +159,8 @@ $err = $form['errors'];
             </div>
             <div class="modal-body"><p class="modal-lead mb-0">Are you sure you want to issue the selected equipment?</p></div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-brand px-4" id="confirm-issue-btn">Confirm</button>
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
     </div>

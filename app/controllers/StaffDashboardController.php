@@ -37,8 +37,9 @@ class StaffDashboardController extends Controller
             //tables
             'overdueLoans' => $loans->overdueList(),
             'dueSoonLoans' => $loans->dueSoonList(self::DUE_SOON_DAYS),
-            //Send Reminder pop-up: loans that already got a reminder today (duplicate warning, FR20) + result messages
-            'remindedToday' => (new Notification())->sentTodayLoanIds(),
+            //Reminder status of each loan: shown in the Last Reminder column and used for the duplicate warning (FR20)
+            'overdueReminders' => (new Notification())->statusByLoan(ReminderEmail::OVERDUE),
+            'dueSoonReminders' => (new Notification())->statusByLoan(ReminderEmail::DUE_SOON),
             'success'       => flash('success'),
             'error'         => flash('error'),
 

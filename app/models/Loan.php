@@ -83,7 +83,7 @@ public function countByStatus(string $status): int
     {
         // Rows for the Due Soon table: Active loans due within the next $days days (FR17)
         $stmt = $this->db->prepare(
-            "SELECT l.loan_id, b.full_name, b.student_staff_id,
+            "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email,
                     e.name AS equipment_name, e.equipment_code, l.due_date, l.issue_date
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
@@ -94,6 +94,20 @@ public function countByStatus(string $status): int
         );
         $stmt->execute([$days]);
         return $stmt->fetchAll();
+    }
+
+    public function needingDueReminder(): array
+    {
+        // Loan IDs for the daily email: Active, due today or tomorrow, and no Sent reminder since the day before the due date
+        $sql = "SELECT l.loan_id FROM loans l
+                WHERE l.status = 'Active'
+                  AND l.due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notifications n
+                      WHERE n.loan_id = l.loan_id AND n.reminder_type = 'DueSoon' AND n.delivery_status = 'Sent'
+                        AND n.due_date = l.due_date AND n.sent_at >= DATE_SUB(l.due_date, INTERVAL 1 DAY))
+                ORDER BY l.due_date, l.loan_id";
+        return array_map('intval', $this->db->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /** 2. section 2 : Issue Equipment page - used by LoanController */

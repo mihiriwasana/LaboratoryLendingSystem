@@ -10,23 +10,24 @@
 ?>
 <?php /* ===== 1. Heading ===== */ ?>
 <h1 class="page-title">Notification History</h1>
-<p class="page-subtitle">Overdue reminders sent to borrowers, most recent first</p>
+<p class="page-subtitle">Due soon and overdue reminders sent to borrowers, most recent first</p>
 
 <?php /* ===== 2. Notification history table ===== */ ?>
 <div class="table-card mb-4">
     <table class="table table-hover align-middle mb-0">
         <thead>
-            <tr><th>Borrower</th><th>Recipient</th><th>Loan</th><th>Sent By</th><th>Sent At</th><th>Status</th></tr>
+            <tr><th>Borrower</th><th>Recipient</th><th>Loan</th><th>Type</th><th>Sent By</th><th>Sent At</th><th>Status</th></tr>
         </thead>
         <tbody>
         <?php if (!$notifications): ?>
-            <tr><td colspan="6" class="text-center text-muted py-4">No reminders have been sent yet.</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-4">No reminders have been sent yet.</td></tr>
         <?php endif; ?>
         <?php foreach ($notifications as $n): ?>
             <tr class="row-link" data-href="<?= e(url('staff/loan?id=' . (int) $n['loan_id'])) ?>">
                 <td class="fw-semibold"><?= e($n['borrower_name']) ?></td>
                 <td><?= e($n['recipient_email']) ?></td>
                 <td class="fw-semibold"><?= e(loan_ref((int) $n['loan_id'])) ?></td>
+                <td><?= $n['reminder_type'] === 'DueSoon' ? 'Due soon' : 'Overdue' ?></td>
                 <td><?= e($n['sent_by_name']) ?></td>
                 <td><?= e(fmt_date_time($n['sent_at'])) ?></td>
                 <td>

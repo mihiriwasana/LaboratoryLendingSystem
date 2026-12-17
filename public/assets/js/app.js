@@ -626,11 +626,17 @@ if (statusModal) {
     const reminderModal = document.getElementById('reminderModal');
     if (reminderModal) {
         reminderModal.addEventListener('show.bs.modal', function (event) {
-            // Fill in the borrower's email of the clicked "Send Reminder" button
+            // Fill in the borrower and loan of the clicked "Send Reminder" button
             const t = event.relatedTarget;
             const already = t.dataset.already === '1';          // a reminder was already Sent today (FR20)
             document.getElementById('reminder-loan-id').value      = t.dataset.loanId;
+            document.getElementById('reminder-name').textContent   = t.dataset.name;
             document.getElementById('reminder-to').textContent     = t.dataset.email;
+            document.getElementById('reminder-loan').textContent   = t.dataset.loan;
+            document.getElementById('reminder-due').textContent    = t.dataset.due;
+            const days = document.getElementById('reminder-days');
+            days.textContent = t.dataset.days;                                  // "45 days overdue" or "Due tomorrow"
+            days.className   = 'status-pill ms-2 ' + t.dataset.pill;            // red for overdue, yellow for due soon
             document.getElementById('reminder-warning').hidden     = !already;
             document.getElementById('reminder-confirm').value      = already ? '1' : '0';
             const button = document.getElementById('reminder-submit');
@@ -644,7 +650,36 @@ if (statusModal) {
             button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sending...';
         });
     }
-
+    // ===== SECTION 7b: NEEDS ATTENTION TABS (staff dashboard) =====
+    const attention = document.getElementById('needs-attention');
+    if (attention) {
+        const openTab = function (id) {
+            const tab = document.getElementById(id);
+            if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
+        };
+        // Come back to the same tab after a reminder is sent (the page reloads)
+        const savedTab = sessionStorage.getItem('dashTab');
+        if (savedTab) {
+            sessionStorage.removeItem('dashTab');
+            openTab(savedTab);
+        }
+        document.querySelector('#reminderModal form').addEventListener('submit', function () {
+            sessionStorage.setItem('dashTab', attention.querySelector('.filter-pill.active').id);
+        });
+        // The Due Soon and Overdue tiles open the matching tab
+        document.querySelectorAll('[data-open-tab]').forEach(function (tile) {
+            tile.addEventListener('click', function () { openTab(tile.dataset.openTab); });
+        });
+        // "Show all" shows the rows after the first 5; click again to hide them
+        document.querySelectorAll('.show-all-btn').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const open = button.getAttribute('aria-expanded') !== 'true';
+                button.closest('.table-card').querySelectorAll('[data-extra]').forEach(function (row) { row.hidden = !open; });
+                button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                button.textContent = open ? button.dataset.less : button.dataset.more;
+            });
+        });
+    }
     // ===== SECTION 8: CLICKABLE ROWS (Notifications, Reports, Dashboard) =====
     document.querySelectorAll('tr[data-href]').forEach(function (row) {
         // Clicking anywhere on the row opens that loan's details

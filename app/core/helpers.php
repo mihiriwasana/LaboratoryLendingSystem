@@ -182,3 +182,27 @@ function fmt_due(?string $dueDate, ?string $issueDate): string
     $time = fmt_time($issueDate);
     return $time === '' ? $date : $date . ', ' . $time;
 }
+
+
+/* ---------- Reminder status (staff dashboard) ---------- */
+
+function reminded_today(?array $r): bool
+{
+    // True when a reminder was already Sent for this loan today (FR20 duplicate warning)
+    return !empty($r['last_sent']) && date('Y-m-d', strtotime($r['last_sent'])) === date('Y-m-d');
+}
+
+function reminder_note(?array $r): string
+{
+    // "Last Reminder" cell: "Sent on 16 Dec 2026" (or Failed on / Not sent), with the time and how often below.
+    // $r is the loan's row from Notification::statusByLoan(), or null
+    if (!$r) {
+        return '<span class="cell-sub">Not sent</span>';
+    }
+    if (!$r['last_sent'] || $r['last_try'] > $r['last_sent']) {
+        return '<div class="fw-semibold text-danger">Failed on ' . e(fmt_date($r['last_try'])) . '</div><div class="cell-sub">' . e(fmt_time($r['last_try'])) . '</div>';
+    }
+    $count = (int) $r['sent_count'];
+    $time  = fmt_time($r['last_sent']) . ($count > 1 ? ' (' . $count . ' times)' : '');
+    return '<div class="fw-semibold">' . e(fmt_date($r['last_sent'])) . '</div><div class="cell-sub">' . e($time) . '</div>';
+}

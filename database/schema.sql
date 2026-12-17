@@ -86,7 +86,9 @@ CREATE TABLE renewals (
 CREATE TABLE notifications (
     notification_id  INT AUTO_INCREMENT PRIMARY KEY,
     loan_id          INT NOT NULL,
-    sent_by          INT NOT NULL,
+    sent_by          INT NULL,                        -- NULL = sent automatically by the system
+    reminder_type    ENUM('Overdue', 'DueSoon') NOT NULL DEFAULT 'Overdue',
+    due_date         DATE NULL,                       -- the due date this email was about
     recipient_email  VARCHAR(150) NOT NULL,
     sent_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     delivery_status  ENUM('Sent', 'Failed') NOT NULL,

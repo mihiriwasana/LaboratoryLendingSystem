@@ -42,6 +42,7 @@ $router->get('staff/issue-records',        'LoanController@records');
 $router->get('staff/loan',          'LoanController@details');
 $router->post('staff/loan/return',  'LoanController@processReturn');
 $router->post('staff/loan/renew',   'LoanController@renew');
+$router->post('staff/api/loan/return', 'LoanController@apiReturn');   // JSON API: return a loan
 
 // ===== SEND REMINDER pop-up on the dashboard (ReminderController) - UC10, FR19-FR21 =====
 $router->post('staff/reminder/send', 'ReminderController@send');

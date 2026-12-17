@@ -20,35 +20,31 @@ class Notification
      * SECTION 1: SEND REMINDER  (used by ReminderController and the dashboard)
      * ===================================================================== */
 
-    public function sentToday(int $loanId): bool
+    public function statusByLoan(string $type): array
     {
-        // FR20: has a reminder with status Sent already gone out for this loan today? (Failed attempts do not count)
+        // Reminder status of each loan for its CURRENT due date (a renewed loan starts again): loan_id => row
         $stmt = $this->db->prepare(
-            "SELECT COUNT(*) FROM notifications
-             WHERE loan_id = ? AND delivery_status = 'Sent' AND DATE(sent_at) = ?"
+            "SELECT n.loan_id,
+                    SUM(n.delivery_status = 'Sent') AS sent_count,
+                    MAX(CASE WHEN n.delivery_status = 'Sent' THEN n.sent_at END) AS last_sent,
+                    MAX(n.sent_at) AS last_try
+             FROM notifications n
+             JOIN loans l ON l.loan_id = n.loan_id
+             WHERE n.reminder_type = ? AND (n.due_date IS NULL OR n.due_date = l.due_date)
+             GROUP BY n.loan_id"
         );
-        $stmt->execute([$loanId, date('Y-m-d')]);
-        return (int) $stmt->fetchColumn() > 0;
+        $stmt->execute([$type]);
+        return array_column($stmt->fetchAll(), null, 'loan_id');
     }
 
-    public function sentTodayLoanIds(): array
+    public function log(int $loanId, ?int $staffId, string $type, string $dueDate, string $email, string $status): void
     {
-        // IDs of loans that already have a Sent reminder today (the dashboard uses this to show the duplicate warning)
+        // FR21: record every attempt with the recipient, loan, staff member (null = automatic), type, time and Sent/Failed status
         $stmt = $this->db->prepare(
-            "SELECT DISTINCT loan_id FROM notifications WHERE delivery_status = 'Sent' AND DATE(sent_at) = ?"
+            'INSERT INTO notifications (loan_id, sent_by, reminder_type, due_date, recipient_email, sent_at, delivery_status)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
-        $stmt->execute([date('Y-m-d')]);
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
-    }
-
-    public function log(int $loanId, int $staffId, string $email, string $status): void
-    {
-        // FR21: record every attempt with the recipient, loan, staff member, time and Sent/Failed status
-        $stmt = $this->db->prepare(
-            'INSERT INTO notifications (loan_id, sent_by, recipient_email, sent_at, delivery_status)
-             VALUES (?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([$loanId, $staffId, $email, date('Y-m-d H:i:s'), $status]);
+        $stmt->execute([$loanId, $staffId, $type, $dueDate, $email, date('Y-m-d H:i:s'), $status]);
     }
 
     /* =====================================================================
@@ -64,17 +60,18 @@ class Notification
     public function page(int $limit, int $offset): array
     {
         // FR22: ONE PAGE of reminder attempts, most recent first, with the loan, equipment and staff member
+        // LEFT JOIN users: automatic emails have no staff member, so they show as "System"
         // $limit and $offset are cast to int, so they are safe to place straight into the SQL
-        $sql = 'SELECT n.sent_at, n.recipient_email, n.delivery_status, n.loan_id,
-                       e.name AS equipment_name, e.equipment_code, u.full_name AS sent_by_name,
+        $sql = "SELECT n.sent_at, n.recipient_email, n.delivery_status, n.reminder_type, n.loan_id,
+                       e.name AS equipment_name, e.equipment_code, COALESCE(u.full_name, 'System') AS sent_by_name,
                        b.full_name AS borrower_name, b.student_staff_id, l.due_date
                 FROM notifications n
                 JOIN loans l ON l.loan_id = n.loan_id
                 JOIN borrowers b ON b.borrower_id = l.borrower_id
                 JOIN equipment e ON e.equipment_id = l.equipment_id
-                JOIN users u ON u.user_id = n.sent_by
+                LEFT JOIN users u ON u.user_id = n.sent_by
                 ORDER BY n.sent_at DESC, n.notification_id DESC
-                LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
+                LIMIT " . (int) $limit . ' OFFSET ' . (int) $offset;
         return $this->db->query($sql)->fetchAll();
     }
 }

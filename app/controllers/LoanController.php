@@ -299,20 +299,8 @@ class LoanController extends Controller
 
         $returnDate = trim($_POST['return_date'] ?? '');
         $condition  = $_POST['condition_status'] ?? '';
-        $today      = date('Y-m-d');
 
-        $errors = [];
-        $d = DateTime::createFromFormat('Y-m-d', $returnDate);
-        if (!$d || $d->format('Y-m-d') !== $returnDate) {
-            $errors['return_date'] = 'Please choose the return date.';
-        } elseif ($returnDate < substr($loan['issue_date'], 0, 10)) {
-            $errors['return_date'] = 'Return date cannot be earlier than the issue date.';     // FR12
-        } elseif ($returnDate > $today) {
-            $errors['return_date'] = 'Return date cannot be later than today.';
-        }
-        if (!in_array($condition, EquipmentController::CONDITIONS, true)) {
-            $errors['condition'] = 'Please select the returned condition.';
-        }
+        $errors = $this->returnErrors($loan, $returnDate, $condition);
 
         if (!$errors) {
             $problem = $loans->processReturn($loanId, $returnDate, $condition);
@@ -325,6 +313,89 @@ class LoanController extends Controller
         // On errors (the pop-up already checks the fields, so this is rare): show the first message on the page
         flash('error', reset($errors));
         $this->redirect('staff/loan?id=' . $loanId);
+    }
+
+    private function returnErrors(array $loan, string $returnDate, string $condition): array
+    {
+        // The return rules shared by the page form and the JSON endpoint: valid date (FR12) and a known condition
+        $errors = [];
+        $d = DateTime::createFromFormat('Y-m-d', $returnDate);
+        if (!$d || $d->format('Y-m-d') !== $returnDate) {
+            $errors['return_date'] = 'Please choose the return date.';
+        } elseif ($returnDate < substr($loan['issue_date'], 0, 10)) {
+            $errors['return_date'] = 'Return date cannot be earlier than the issue date.';     // FR12
+        } elseif ($returnDate > date('Y-m-d')) {
+            $errors['return_date'] = 'Return date cannot be later than today.';
+        }
+        if (!in_array($condition, EquipmentController::CONDITIONS, true)) {
+            $errors['condition_status'] = 'Please select the returned condition.';
+        }
+        return $errors;
+    }
+
+    /* =====================================================================
+     * JSON API - return a loan: POST /staff/api/loan/return
+     * Body (JSON): { "loan_id": 21, "return_date": "2026-11-28", "condition_status": "Good" }
+     * Needs a staff session and the CSRF token (header X-CSRF-Token, or "csrf_token" in the body).
+     * Always answers JSON: 200 returned, 400 bad JSON, 401 not logged in, 403 wrong role or bad token,
+     * 404 loan not found, 409 already returned, 422 invalid fields.
+     * ===================================================================== */
+
+    public function apiReturn(): void
+    {
+        // Same rules as the Return pop-up, but JSON in and JSON out (no redirects)
+        if (!Auth::check()) {
+            $this->json(401, ['success' => false, 'message' => 'Please log in to continue.']);
+        }
+        if (Auth::user()['role'] !== User::ROLE_STAFF) {
+            $this->json(403, ['success' => false, 'message' => 'Only laboratory staff can return equipment.']);
+        }
+
+        $body = json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($body)) {
+            $this->json(400, ['success' => false, 'message' => 'The request body must be valid JSON.']);
+        }
+
+        // CSRF: the token from the header or the body must match the session token
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($body['csrf_token'] ?? '');
+        if (!is_string($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+            $this->json(403, ['success' => false, 'message' => 'Your session has expired. Please try again.']);
+        }
+
+        $rawId      = $body['loan_id'] ?? 0;
+        $loanId     = (is_int($rawId) || (is_string($rawId) && ctype_digit($rawId))) ? (int) $rawId : 0;
+        $returnDate = is_string($body['return_date'] ?? null) ? trim($body['return_date']) : '';
+        $condition  = is_string($body['condition_status'] ?? null) ? $body['condition_status'] : '';
+
+        $loans = new Loan();
+        $loan  = $loanId > 0 ? $loans->findDetails($loanId) : null;
+        if (!$loan) {
+            $this->json(404, ['success' => false, 'message' => 'That loan could not be found.']);
+        }
+
+        $errors = $this->returnErrors($loan, $returnDate, $condition);
+        if ($errors) {
+            $this->json(422, ['success' => false, 'message' => 'Validation failed.', 'errors' => $errors]);
+        }
+
+        $problem = $loans->processReturn($loanId, $returnDate, $condition);
+        if ($problem !== null) {
+            $this->json(409, ['success' => false, 'message' => $problem]);     // e.g. already returned
+        }
+        $this->json(200, [
+            'success' => true,
+            'message' => 'Equipment returned successfully.',
+            'data'    => ['loan_id' => $loanId, 'status' => 'Returned', 'return_date' => $returnDate, 'condition_status' => $condition],
+        ]);
+    }
+
+    private function json(int $status, array $payload): void
+    {
+        // Send a JSON answer with an HTTP status code and stop
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload);
+        exit;
     }
 
     /* =====================================================================

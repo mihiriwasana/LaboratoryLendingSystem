@@ -32,8 +32,14 @@ class ReminderController extends Controller
             flash('error', 'That loan could not be found.');
             $this->redirect('staff/dashboard');
         }
-        if ($loan['status'] !== 'Overdue') {                    // UC10 precondition
-            flash('error', 'Reminders can only be sent for overdue loans.');
+        // The loan decides the type: Overdue, or DueSoon when it is due within the next few days
+        $daysLeft = -(int) $loan['days_overdue'];
+        if ($loan['status'] === 'Overdue') {                    // UC10 precondition
+            $type = ReminderEmail::OVERDUE;
+        } elseif ($loan['status'] === 'Active' && $daysLeft <= StaffDashboardController::DUE_SOON_DAYS) {
+            $type = ReminderEmail::DUE_SOON;
+        } else {
+            flash('error', 'Reminders can only be sent for loans that are overdue or due soon.');
             $this->redirect('staff/dashboard');
         }
 
@@ -44,26 +50,14 @@ class ReminderController extends Controller
         }
 
         // FR20: a reminder was already Sent today - only send again when the staff member confirmed it
-        $notifications = new Notification();
-        if (!$confirmed && $notifications->sentToday($loanId)) {
+        $status = (new Notification())->statusByLoan($type)[$loanId] ?? null;
+        if (!$confirmed && reminded_today($status)) {
             flash('error', 'A reminder was already sent for this loan today. Please confirm if you want to send another.');
             $this->redirect('staff/dashboard');
         }
 
-        // UC10 step 3: compose the email (borrower name, equipment, due date, days overdue)
-        $staff   = Auth::user();
-        $subject = 'Overdue equipment reminder: ' . $loan['equipment_name'] . ' (' . $loan['equipment_code'] . ')';
-        $body    = "Dear " . $loan['borrower_name'] . ",\n\n"
-                 . "This is a reminder from the University Laboratory that the following equipment is overdue:\n\n"
-                 . "Equipment: " . $loan['equipment_name'] . " (" . $loan['equipment_code'] . ")\n"
-                 . "Due date: " . $loan['due_date'] . "\n"
-                 . "Days overdue: " . (int) $loan['days_overdue'] . "\n\n"
-                 . "Please return the equipment to the laboratory as soon as possible.\n\n"
-                 . "Thank you,\n" . $staff['name'] . "\nLaboratory Staff";
-
-        // UC10 step 4: send it. FR21 / NFR08: record Sent or Failed, and keep the system working either way
-        $problem = Mailer::send($loan['borrower_email'], $loan['borrower_name'], $subject, $body);
-        $notifications->log($loanId, (int) $staff['id'], $loan['borrower_email'], $problem === null ? 'Sent' : 'Failed');
+        // UC10 steps 3-4: write, send and log the email (FR21 / NFR08: Sent or Failed is recorded either way)
+        $problem = ReminderEmail::send($loan, $type, Auth::user());
 
         if ($problem === null) {
             flash('success', 'Reminder sent to ' . $loan['borrower_email'] . '.');
