@@ -21,6 +21,8 @@ class StaffDashboardController extends Controller
         //update active loans  that are past their due date to overdue (FR16)
         $loans->refreshoverdueStatus();
 
+        // Units across all equipment (an item with quantity 5 counts as 5): available / on loan / reserved / damaged
+        $units = $equipment->unitTotals();
 
         $this->view('staff/dashboard', [
             'title' => 'Staff Dashboard',
@@ -28,8 +30,10 @@ class StaffDashboardController extends Controller
             'active' => 'dashboard',   // highlights Dashboard in the staff sidebar
             'user'  => Auth::user(),
             //summary cards
-            'availableCount' => $equipment->countByAvailability('Available'),
-            'onLoanCount'    => $equipment->countByAvailability('OnLoan'),
+            'availableCount' => $units['available'],
+            'onLoanCount'    => $units['on_loan'],
+            'reservedCount'  => $units['reserved'],
+            'damagedCount'   => $units['damaged'],
             'overdueCount'   => $loans->countByStatus('Overdue'),
             'dueSoonCount'   => $loans->countDueSoon(self::DUE_SOON_DAYS),
             //bar chart: issued / returned per day for the last 7 days

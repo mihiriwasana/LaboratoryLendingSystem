@@ -1,6 +1,6 @@
 <?php
 /**
- * PROFILE view (shown by ProfileController::index), inside layouts/staff.php or layouts/admin.php.
+ * PROFILE view (shown by ProfileController::index), inside layouts/staff.php, layouts/admin.php or layouts/student.php.
  *
  * Sections, top to bottom:
  *   1. Heading + alert messages
@@ -35,6 +35,27 @@
         </div>
     </div>
 
+    <?php if ($isStudent): /* Student: the details from their borrower record */ ?>
+    <dl class="row mb-0 profile-details">
+        <dt class="col-sm-4">Full Name</dt>
+        <dd class="col-sm-8"><?= e($account['full_name']) ?></dd>
+
+        <dt class="col-sm-4">Student ID</dt>
+        <dd class="col-sm-8"><?= e($account['student_staff_id']) ?></dd>
+
+        <dt class="col-sm-4">Email</dt>
+        <dd class="col-sm-8"><?= e($account['email']) ?></dd>
+
+        <dt class="col-sm-4">Contact Number</dt>
+        <dd class="col-sm-8"><?= e($account['contact_number']) ?></dd>
+
+        <dt class="col-sm-4">Role</dt>
+        <dd class="col-sm-8"><?= e($roleLabel) ?></dd>
+
+        <dt class="col-sm-4">Registered On</dt>
+        <dd class="col-sm-8 mb-0"><?= e(fmt_date((string) $account['registered_at'])) ?> <span class="text-muted small">(<?= $account['created_by'] ? 'at the laboratory' : 'online' ?>)</span></dd>
+    </dl>
+    <?php else: /* Administrator / Laboratory Staff: their user account */ ?>
     <dl class="row mb-0 profile-details">
         <dt class="col-sm-4">Full Name</dt>
         <dd class="col-sm-8"><?= e($account['full_name']) ?></dd>
@@ -53,12 +74,15 @@
         <dt class="col-sm-4">Member Since</dt>
         <dd class="col-sm-8 mb-0"><?= e(fmt_date((string) $account['created_at'])) ?></dd>
     </dl>
+    <?php endif; ?>
 
     <div class="mt-4">
         <button type="button" class="btn btn-brand px-4" data-bs-toggle="modal" data-bs-target="#changePwModal">Change Password</button>
     </div>
-    <?php /* Staff are told who can change their name or email; the Administrator is that person, so no note */ ?>
-    <?php if ($account['role'] !== User::ROLE_ADMIN): ?>
+    <?php /* Who can change the details: the laboratory for students, the Administrator for staff (the Administrator needs no note) */ ?>
+    <?php if ($isStudent): ?>
+        <p class="small text-muted mt-3 mb-0">To change your name, email or contact number, please contact the laboratory.</p>
+    <?php elseif (!$isAdmin): ?>
         <p class="small text-muted mt-3 mb-0">To change your name or email, please contact the Administrator.</p>
     <?php endif; ?>
 </div>

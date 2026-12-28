@@ -1,7 +1,8 @@
 <?php
 /**
- * LOGIN PAGE view (shown by AuthController::showLogin).
- * Sections: page background (faint lab icons), login card (heading, alert messages, login form).
+ * LOGIN PAGE view (shown by AuthController::showLogin) - one login for everyone.
+ * Administrators, Laboratory Staff and Students log in with their email; each goes to their own pages.
+ * Sections: page background (faint lab photo), login card (heading, alert messages, login form, register link).
  */
 ?>
 <div class="login-page">
@@ -15,8 +16,8 @@
     <div class="login-box">
         <div class="login-logo" aria-hidden="true"><svg class="login-logo-icon"><use href="#i-flask"/></svg></div>
         <p class="login-eyebrow">University Laboratory Equipment Lending Management System</p>
-        <h1 class="login-heading">Staff Login</h1>
-        <p class="login-subtitle">Log in with your authorised staff account</p>
+        <h1 class="login-heading">Login</h1>
+        <p class="login-subtitle">Log in with your email and password</p>
 
         <?php /* Alert messages: error (red) and success (green) with close button */ ?>
         <?php if ($error): ?>
@@ -51,9 +52,12 @@
                 <div class="invalid-feedback">Please enter your password.</div>
             </div>
 
-            <p class="forgot-text text-end mb-3">Forgot password? Contact the Administrator.</p>
+            <p class="forgot-text text-end mb-3"><a href="<?= url('forgot-password') ?>">Forgot password?</a></p>
 
             <button type="submit" class="btn btn-brand w-100">Log In</button>
         </form>
+
+        <?php /* Only students can create an account themselves (staff accounts are created by the Administrator) */ ?>
+        <p class="login-register">New student? <a href="<?= url('student/register') ?>">Register</a></p>
     </div>
 </div>

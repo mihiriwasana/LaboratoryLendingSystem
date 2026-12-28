@@ -48,4 +48,15 @@ class Controller
             exit;
         }
     }
+
+    /**
+     * Student pages: allow only a logged-in Student (guests go to the login page, other roles get 403).
+     * Returns the student: id (their borrower_id, used for loans and reservations), student_id and name.
+     */
+    protected function requireStudent(): array
+    {
+        $this->requireRole(User::ROLE_STUDENT);
+        $user = Auth::user();
+        return ['id' => $user['borrower_id'], 'student_id' => $user['student_id'], 'name' => $user['name']];
+    }
 }

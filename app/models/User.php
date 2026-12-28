@@ -9,9 +9,11 @@
  */
 class User
 {
-    // The two roles stored in users.role
+    // The two staff roles stored in users.role
     const ROLE_ADMIN = 'Administrator';
     const ROLE_STAFF = 'LaboratoryStaff';
+    // The third role: students are not in users; anyone who logs in with a borrowers account gets this role (see Auth::loginStudent)
+    const ROLE_STUDENT = 'Student';
 
     private PDO $db;
 

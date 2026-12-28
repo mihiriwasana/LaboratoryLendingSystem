@@ -49,7 +49,7 @@ public function countByStatus(string $status): int
     public function overdueList(): array
     {
         // Rows for the Overdue Loans table, oldest due date first, with days overdue worked out
-        $sql = "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email,
+        $sql = "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
                        e.name AS equipment_name, e.equipment_code, l.due_date, l.issue_date,
                        DATEDIFF(CURDATE(), l.due_date) AS days_overdue
                 FROM loans l
@@ -83,7 +83,7 @@ public function countByStatus(string $status): int
     {
         // Rows for the Due Soon table: Active loans due within the next $days days (FR17)
         $stmt = $this->db->prepare(
-            "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email,
+            "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
                     e.name AS equipment_name, e.equipment_code, l.due_date, l.issue_date
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
@@ -123,26 +123,28 @@ public function countByStatus(string $status): int
     }
 
     /**
-     * @param array<int,string> $items  equipment_id => due date (YYYY-MM-DD), one entry per item
-     * @param int[]             $loanIds  filled with the new loan numbers (same order as $items)
+     * @param array<int,array{due:string,qty:int}> $items  equipment_id => ['due' => YYYY-MM-DD, 'qty' => units], one entry per item
+     * @param int[] $loanIds  filled with the new loan numbers (one per unit, same order as $items)
      */
     public function issueMany(int $borrowerId, array $items, int $staffId, array &$loanIds = []): ?string
     {
-        // FR09-FR11 / NFR09: create one loan per item AND set each item On Loan as ONE transaction (all or nothing).
+        // FR09-FR11 / NFR09: create one loan per UNIT for every item, as ONE transaction (all or nothing).
+        // Availability is worked out from the loans themselves, so nothing else in the equipment table changes.
         // Returns null when saved, or a plain-language error message when blocked.
         $loanIds = [];
-        if (count($items) < 1) {
+        $units   = array_sum(array_map(fn($it) => (int) $it['qty'], $items));
+        if (count($items) < 1 || $units < 1) {
             return 'Issue failed. Please select the equipment to issue.';
         }
-        if (count($items) > self::MAX_ITEMS_PER_ISSUE) {
+        if ($units > self::MAX_ITEMS_PER_ISSUE) {
             return 'Issue failed. You can issue at most ' . self::MAX_ITEMS_PER_ISSUE . ' items at a time.';
         }
 
         $this->db->beginTransaction();
         try {
-            // Per-borrower limit: items they already hold plus the new ones (the borrower row is locked so two staff cannot both pass)
+            // Per-borrower limit: units they already hold plus the new ones (the borrower row is locked so two staff cannot both pass)
             $this->db->prepare('SELECT borrower_id FROM borrowers WHERE borrower_id = ? FOR UPDATE')->execute([$borrowerId]);
-            if ($this->activeCountForBorrower($borrowerId) + count($items) > self::MAX_LOANS_PER_BORROWER) {
+            if ($this->activeCountForBorrower($borrowerId) + $units > self::MAX_LOANS_PER_BORROWER) {
                 $this->db->rollBack();
                 return 'Issue failed. A borrower can have at most ' . self::MAX_LOANS_PER_BORROWER . ' items on loan.';
             }
@@ -152,41 +154,44 @@ public function countByStatus(string $status): int
             $batchId = (int) $this->db->lastInsertId();
             $now     = date('Y-m-d H:i:s');
 
-            foreach ($items as $equipmentId => $dueDate) {
-                // Lock this equipment row so nobody else can issue it at the same moment
-                $stmt = $this->db->prepare('SELECT availability_status, condition_status FROM equipment WHERE equipment_id = ? FOR UPDATE');
-                $stmt->execute([(int) $equipmentId]);
-                $item = $stmt->fetch();
-
+            foreach ($items as $equipmentId => $it) {
+                $qty = (int) $it['qty'];
+                // Lock this equipment row (nobody else can issue or reserve it at the same moment) and count its free units
+                $item = Equipment::lockAndCount($this->db, (int) $equipmentId);
                 if (!$item) {
                     $this->db->rollBack();
                     return 'Issue failed. This equipment could not be found.';
                 }
-                // Damaged equipment is not lent out
-                if ($item['condition_status'] === 'Damaged') {
+
+                // Units this borrower reserved online are theirs to take; the rest must come from the free units (FR10)
+                $stmt = $this->db->prepare("SELECT reservation_id FROM reservations WHERE equipment_id = ? AND borrower_id = ? AND status = 'Reserved' ORDER BY reserved_at FOR UPDATE");
+                $stmt->execute([(int) $equipmentId, $borrowerId]);
+                $mine = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+                $canTake = $item['available_qty'] + count($mine);
+                if ($qty > $canTake) {
                     $this->db->rollBack();
-                    return 'Issue failed. Damaged equipment cannot be issued.';
-                }
-                // FR10: it must be Available AND have no Active or Overdue loan
-                $stmt = $this->db->prepare("SELECT COUNT(*) FROM loans WHERE equipment_id = ? AND status IN ('Active', 'Overdue')");
-                $stmt->execute([(int) $equipmentId]);
-                if ($item['availability_status'] !== 'Available' || (int) $stmt->fetchColumn() > 0) {
-                    $this->db->rollBack();
-                    return 'Issue failed. This equipment is no longer available.';   // UC08 5a
+                    return $canTake === 0
+                        ? 'Issue failed. ' . $item['name'] . ' is no longer available.'                               // UC08 5a
+                        : 'Issue failed. Only ' . $canTake . ' unit' . ($canTake === 1 ? ' of ' : 's of ') . $item['name'] . ' can be issued now.';
                 }
 
-                // FR09 / FR11: issue date = now, status Active, renewal count 0, record who issued it
-                $stmt = $this->db->prepare(
-                    "INSERT INTO loans (batch_id, borrower_id, equipment_id, issued_by, issue_date, due_date, renewal_count, status)
-                     VALUES (?, ?, ?, ?, ?, ?, 0, 'Active')"
-                );
-                $stmt->execute([$batchId, $borrowerId, (int) $equipmentId, $staffId, $now, $dueDate]);
-                $loanId = (int) $this->db->lastInsertId();
-                $this->db->prepare('UPDATE loans SET loan_code = ? WHERE loan_id = ?')->execute([loan_ref($loanId), $loanId]);   // e.g. Loan-010
-                $loanIds[] = $loanId;
+                for ($n = 0; $n < $qty; $n++) {
+                    // FR09 / FR11: issue date = now, status Active, renewal count 0, record who issued it
+                    $stmt = $this->db->prepare(
+                        "INSERT INTO loans (batch_id, borrower_id, equipment_id, issued_by, issue_date, due_date, renewal_count, status)
+                         VALUES (?, ?, ?, ?, ?, ?, 0, 'Active')"
+                    );
+                    $stmt->execute([$batchId, $borrowerId, (int) $equipmentId, $staffId, $now, $it['due']]);
+                    $loanId = (int) $this->db->lastInsertId();
+                    $this->db->prepare('UPDATE loans SET loan_code = ? WHERE loan_id = ?')->execute([loan_ref($loanId), $loanId]);   // e.g. Loan-010
+                    $loanIds[] = $loanId;
 
-                // FR08 / FR11: the equipment is now On Loan
-                $this->db->prepare("UPDATE equipment SET availability_status = 'OnLoan' WHERE equipment_id = ?")->execute([(int) $equipmentId]);
+                    // The student collected one of their reserved units: link that reservation to the new loan
+                    if (isset($mine[$n])) {
+                        $this->db->prepare("UPDATE reservations SET status = 'Collected', closed_at = ?, loan_id = ? WHERE reservation_id = ?")
+                                 ->execute([$now, $loanId, $mine[$n]]);
+                    }
+                }
             }
 
             $this->db->commit();
@@ -406,9 +411,13 @@ public function countByStatus(string $status): int
             $stmt = $this->db->prepare("UPDATE loans SET status = 'Returned', return_date = ?, return_condition = ? WHERE loan_id = ?");
             $stmt->execute([$returnDate . ' ' . date('H:i:s'), $condition, $loanId]);
 
-            // FR08/FR13 + UC07 4a: equipment is Available again and keeps the returned condition
-            $stmt = $this->db->prepare("UPDATE equipment SET availability_status = 'Available', condition_status = ? WHERE equipment_id = ?");
-            $stmt->execute([$condition, $loan['equipment_id']]);
+            // FR08/FR13 + UC07 4a: closing the loan frees the unit by itself (availability is worked out from open loans).
+            // A unit that comes back Damaged is added to the item's damaged count, so it is not lent again until repaired.
+            // The loan keeps the returned condition, so the history shows who returned it in which state.
+            if ($condition === 'Damaged') {
+                $this->db->prepare('UPDATE equipment SET damaged_qty = LEAST(quantity, damaged_qty + 1) WHERE equipment_id = ?')
+                         ->execute([$loan['equipment_id']]);
+            }
 
             $this->db->commit();
             return null;

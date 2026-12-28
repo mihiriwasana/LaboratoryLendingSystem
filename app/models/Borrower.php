@@ -127,4 +127,60 @@ class Borrower
         $stmt->execute([$like, $like]);
         return $stmt->fetchAll();
     }
+    
+    /* =====================================================================
+     * SECTION 2: STUDENT ACCOUNTS  (used by AuthController and StudentAuthController)
+     * A student logs in with the email and password stored in their borrowers row.
+     * ===================================================================== */
+
+    public function findByStudentId(string $studentStaffId): ?array
+    {
+        // Find a borrower by student/staff ID (null if not found)
+        $stmt = $this->db->prepare('SELECT * FROM borrowers WHERE student_staff_id = ?');
+        $stmt->execute([$studentStaffId]);
+        return $stmt->fetch() ?: null;
+    }
+
+    public function findByEmail(string $email): ?array
+    {
+        // Login and Forgot Password: the borrower with this email (null if none)
+        $stmt = $this->db->prepare('SELECT * FROM borrowers WHERE email = ? LIMIT 1');
+        $stmt->execute([$email]);
+        return $stmt->fetch() ?: null;
+    }
+
+    public function emailTaken(string $email, int $exceptId = 0): bool
+    {
+        // Is this email already used by ANOTHER borrower? (emails are unique: students log in with them)
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM borrowers WHERE email = ? AND borrower_id <> ?');
+        $stmt->execute([$email, $exceptId]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function registerOnline(string $studentStaffId, string $name, string $email, string $contact, string $password): int
+    {
+        // A student registered online: no staff member, so created_by stays NULL. Returns the new borrower_id
+        $stmt = $this->db->prepare(
+            'INSERT INTO borrowers (student_staff_id, full_name, email, contact_number, password_hash) VALUES (?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([$studentStaffId, $name, $email, $contact, password_hash($password, PASSWORD_DEFAULT)]);
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function passwordMatches(int $id, string $password): bool
+    {
+        // Profile > Change Password: does the typed current password match this student's stored hash?
+        $stmt = $this->db->prepare('SELECT password_hash FROM borrowers WHERE borrower_id = ?');
+        $stmt->execute([$id]);
+        $hash = $stmt->fetchColumn();
+        return is_string($hash) && password_verify($password, $hash);
+    }
+
+    public function setPassword(int $id, string $password): void
+    {
+        // Save a student's login password (only the hash is stored)
+        $stmt = $this->db->prepare('UPDATE borrowers SET password_hash = ? WHERE borrower_id = ?');
+        $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+    }
 }
+

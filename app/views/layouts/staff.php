@@ -41,6 +41,7 @@ $initials = mb_substr($initials, 0, 2);
             'borrowers' => ['Borrowers',        'staff/borrowers', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.3c2 .8 3.5 2.6 3.5 5.7"/>'],
             'equipment' => ['Equipment',        'staff/equipment','<path d="M9 3h6"/> <path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>'],              
             'issue'     => ['Issue Equipment',     'staff/issue-loan', '<path d="M12 5v14M5 12h14"/>'],
+            'reservations' => ['Reservations',    'staff/reservations', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M9 15l2 2 4-4"/>'],
             'history'   => ['Borrower History', 'staff/history',   '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
             'notify'    => ['Notifications',    'staff/notifications', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'],
             'reports'   => ['Reports',          'staff/reports',   '<path d="M5 20V10M12 20V4M19 20v-7"/>'],

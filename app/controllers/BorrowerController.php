@@ -91,6 +91,10 @@ class BorrowerController extends Controller
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 150) {
             $errors['email'] = 'Please enter a valid email address.';
+        } elseif ($model->emailTaken($email, $id)) {
+            $errors['email'] = 'This email is already used by another borrower.';      // students log in with it, so it must be unique
+        } elseif ((new User())->emailTaken($email)) {
+            $errors['email'] = 'This email belongs to a staff account. Please use another email.';   // one email = one person on the login page
         }
         // Sri Lankan number: 10 digits starting with 0 (0771234567) or +94 followed by 9 digits
         if (!preg_match('/^(0\d{9}|\+94\d{9})$/', $contact)) {
@@ -136,6 +140,8 @@ class BorrowerController extends Controller
             flash('error', 'That borrower could not be found.');
         } elseif ($model->hasLoans((int) $borrower['borrower_id'])) {
             flash('error', 'Delete failed. This borrower has loan records and cannot be deleted.');
+        } elseif ((new Reservation())->activeCountForStudent((int) $borrower['borrower_id']) > 0) {
+            flash('error', 'Delete failed. This borrower has equipment reserved. Cancel the reservations first.');
         } else {
             $model->delete((int) $borrower['borrower_id']);
             flash('success', 'Borrower deleted successfully.');

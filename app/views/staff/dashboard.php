@@ -5,9 +5,12 @@
  * Sections, top to bottom:
  *   1. Heading
  *   2. Summary tiles, Quick Actions, Equipment Status doughnut and Last 7 Days bar chart
- *   3. Needs Attention: Overdue and Due Soon tabs (click a row for details, Send Reminder button)
+ *   3. Loans to Follow Up: Overdue and Due in N Days tabs (click a row for details, Send Reminder button)
  *   4. Send Reminder pop-up (modal)
  */
+// Name of the "due soon" tile and tab, e.g. "Due in 3 Days" (used in sections 2 and 3)
+$soonDays  = StaffDashboardController::DUE_SOON_DAYS;
+$soonLabel = 'Due in ' . $soonDays . ($soonDays === 1 ? ' Day' : ' Days');
 ?>
 <?php /* ===== 1. Heading (Issue Equipment is in Quick Actions) ===== */ ?>
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -48,14 +51,14 @@
         </a>
     </div>
     <div class="col-6 col-lg-3">
-        <a class="dash-tile tile-duesoon" href="#needs-attention" data-open-tab="tab-duesoon">
+        <a class="dash-tile tile-duesoon" href="#follow-up" data-open-tab="tab-duesoon">
             <span class="tile-icon"><?= icon('history') ?></span>
-            <span class="tile-body"><span class="tile-label">Due Soon (<?= StaffDashboardController::DUE_SOON_DAYS ?> days)</span><strong><?= (int) $dueSoonCount ?></strong></span>
+            <span class="tile-body"><span class="tile-label"><?= e($soonLabel) ?></span><strong><?= (int) $dueSoonCount ?></strong></span>
             <span class="tile-link">View list &rsaquo;</span>
         </a>
     </div>
     <div class="col-6 col-lg-3">
-        <a class="dash-tile tile-overdue" href="#needs-attention" data-open-tab="tab-overdue">
+        <a class="dash-tile tile-overdue" href="#follow-up" data-open-tab="tab-overdue">
             <span class="tile-icon"><svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>
             <span class="tile-body"><span class="tile-label">Overdue</span><strong><?= (int) $overdueCount ?></strong></span>
             <span class="tile-link">View list &rsaquo;</span>
@@ -65,14 +68,16 @@
 
 <?php /* ===== 2b. Quick Actions + charts ===== */ ?>
 <?php
-// Doughnut: share of equipment that is available (SVG circle, circumference = 100)
-$equipTotal = (int) $availableCount + (int) $onLoanCount;
+// Doughnut: share of equipment UNITS that are available (SVG circle, circumference = 100)
+$equipTotal = (int) $availableCount + (int) $onLoanCount + (int) $reservedCount + (int) $damagedCount;
 $availPct   = $equipTotal > 0 ? round($availableCount / $equipTotal * 100) : 0;
-// Doughnut slices: on-loan items are split into not due yet and overdue, so the three numbers add up to all equipment
+// Doughnut slices: on-loan units are split into not due yet and overdue; with Reserved and Damaged, the five numbers add up to all units
 $segments = [
     ['label' => 'Available',   'count' => (int) $availableCount, 'color' => '#2e7d4f'],
     ['label' => 'Not due yet', 'count' => max(0, (int) $onLoanCount - (int) $overdueCount), 'color' => '#5b9bb5'],
     ['label' => 'Overdue',     'count' => (int) $overdueCount,   'color' => '#c0392b'],
+    ['label' => 'Reserved',    'count' => (int) $reservedCount,  'color' => '#d4a017'],
+    ['label' => 'Damaged',     'count' => (int) $damagedCount,   'color' => '#8a9396'],
 ];
 // Bar chart: tallest bar = 100% of the chart height
 $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $activity)));
@@ -89,6 +94,7 @@ $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $act
             ?>
             <div class="d-grid gap-2">
                 <a href="<?= url('staff/issue-loan') ?>" class="btn btn-brand py-2 quick-btn"><?= $qi('<path d="M12 5v14M5 12h14"/>') ?>Issue Equipment</a>
+                <a href="<?= url('staff/reservations') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M9 15l2 2 4-4"/>') ?>Reservations<?php if ((int) $reservedCount > 0): ?><span class="quick-count"><?= (int) $reservedCount ?> reserved</span><?php endif; ?></a>
                 <a href="<?= url('staff/issue-records') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M8.5 12h7M8.5 16h5"/>') ?>Equipment Loan Details</a>
                 <a href="<?= url('staff/history') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') ?>Borrower History</a>
                 <a href="<?= url('staff/borrowers') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.3c2 .8 3.5 2.6 3.5 5.7"/>') ?>Manage Borrowers</a>
@@ -102,7 +108,7 @@ $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $act
         <div class="dash-card">
             <h2 class="dash-card-title">Equipment Status</h2>
             <div class="donut-wrap">
-                <svg viewBox="0 0 42 42" class="donut" role="img" aria-label="Equipment status: <?= (int) $availableCount ?> available of <?= $equipTotal ?> items">
+                <svg viewBox="0 0 42 42" class="donut" role="img" aria-label="Equipment status: <?= (int) $availableCount ?> available of <?= $equipTotal ?> units">
                     <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#e3e8e8" stroke-width="5"/>
                     <?php $offset = 25; /* start at the top */ ?>
                     <?php foreach ($segments as $s): if ($equipTotal <= 0 || $s['count'] <= 0) continue; $len = $s['count'] / $equipTotal * 100; ?>
@@ -143,25 +149,25 @@ $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $act
     </div>
 </div>
 
-<?php /* ===== 3. Needs Attention: Overdue and Due Soon tabs (first 5 rows each, the button shows the rest) ===== */ ?>
+<?php /* ===== 3. Loans to Follow Up: Overdue and Due in N Days tabs (5 rows a page, page numbers under each table like the other lists) ===== */ ?>
 <?php
 $rowLimit = 5;
 $lists = [
     'overdue' => ['label' => 'Overdue',  'loans' => $overdueLoans, 'reminders' => $overdueReminders, 'pill' => 'pill-overdue',
                   'empty' => 'No overdue loans. Everything is on track.'],
-    'duesoon' => ['label' => 'Due Soon', 'loans' => $dueSoonLoans, 'reminders' => $dueSoonReminders, 'pill' => 'pill-duesoon',
+    'duesoon' => ['label' => $soonLabel, 'loans' => $dueSoonLoans, 'reminders' => $dueSoonReminders, 'pill' => 'pill-duesoon',
                   'empty' => 'No loans are due in the next ' . StaffDashboardController::DUE_SOON_DAYS . ' days.'],
 ];
-// Overdue opens first because it is the most urgent; Due Soon opens when nothing is overdue
+// Overdue opens first because it is the most urgent; the Due in N Days tab opens when nothing is overdue
 $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
 ?>
-<div class="d-flex align-items-center flex-wrap gap-3 mb-2" id="needs-attention">
-    <h2 class="section-title mb-0">Needs Attention</h2>
-    <div class="d-flex gap-2" role="tablist" aria-label="Loans that need attention">
+<div class="d-flex align-items-center flex-wrap gap-3 mb-2" id="follow-up">
+    <h2 class="section-title mb-0">Loans to Follow Up</h2>
+    <div class="d-flex gap-2" role="tablist" aria-label="Loans to follow up">
         <?php foreach ($lists as $key => $list): ?>
             <button type="button" class="filter-pill <?= $key === $openTab ? 'active' : '' ?>" role="tab" id="tab-<?= $key ?>"
                     data-bs-toggle="tab" data-bs-target="#pane-<?= $key ?>" aria-controls="pane-<?= $key ?>"
-                    aria-selected="<?= $key === $openTab ? 'true' : 'false' ?>"><?= e($list['label']) ?> <span class="tab-count"><?= count($list['loans']) ?></span></button>
+                    aria-selected="<?= $key === $openTab ? 'true' : 'false' ?>"><?= e($list['label']) ?><span class="tab-count count-<?= $key ?>"><?= count($list['loans']) ?></span></button>
         <?php endforeach; ?>
     </div>
 </div>
@@ -192,10 +198,10 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
                         $popupText = 'Due ' . ReminderEmail::dueText($left);
                     }
                     ?>
-                    <tr class="row-link" data-href="<?= e(url('staff/loan?id=' . (int) $l['loan_id'])) ?>" <?= $i >= $rowLimit ? 'data-extra hidden' : '' ?>>
+                    <tr class="row-link" data-href="<?= e(url('staff/loan?id=' . (int) $l['loan_id'])) ?>" <?= $i >= $rowLimit ? 'hidden' : '' ?>>
                         <td>
                             <div class="fw-semibold"><?= e($l['full_name']) ?></div>
-                            <div class="cell-sub"><?= e($l['student_staff_id']) ?></div>
+                            <div class="cell-sub"><?= e($l['student_staff_id']) ?><?php if (!empty($l['contact_number'])): ?> &middot; <span class="cell-phone"><?= icon('phone') ?><?= e($l['contact_number']) ?></span><?php endif; ?></div>
                         </td>
                         <td>
                             <div class="fw-semibold"><?= e($l['equipment_name']) ?></div>
@@ -222,9 +228,12 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
                 <?php endforeach; ?>
                 </tbody>
             </table>
-            <?php if (count($list['loans']) > $rowLimit): ?>
-                <?php $allText = 'Show all ' . count($list['loans']) . ' loans'; ?>
-                <button type="button" class="show-all-btn" data-more="<?= e($allText) ?>" data-less="Show fewer" aria-expanded="false"><?= e($allText) ?></button>
+            <?php if ($list['loans']): ?>
+                <?php /* Same look as partials/pagination.php; app.js (section 7b) switches pages without reloading */ ?>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top" data-pager data-per-page="<?= $rowLimit ?>">
+                    <span class="small text-muted" data-pager-info>Showing 1&ndash;<?= min($rowLimit, count($list['loans'])) ?> of <?= count($list['loans']) ?></span>
+                    <nav aria-label="Page navigation"><ul class="pagination pagination-sm mb-0" data-pager-pages></ul></nav>
+                </div>
             <?php endif; ?>
         </div>
     </div>

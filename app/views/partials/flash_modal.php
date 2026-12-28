@@ -3,7 +3,7 @@
  * PARTIAL: centred Success / Warning pop-up.
  * app.js (section 11) moves the page's success / error message (the dismissible green or red alert) into this pop-up.
  * If JavaScript is off, the normal alert stays on the page, so the message is never lost.
- * Included by layouts/staff.php and layouts/admin.php.
+ * Included by layouts/staff.php, layouts/admin.php and layouts/student.php.
  */
 ?>
 <div class="modal fade" id="flashModal" tabindex="-1" aria-labelledby="flash-title" aria-hidden="true">

@@ -5,16 +5,17 @@
  * Sections, top to bottom:
  *   1. Heading + alert messages
  *   2. Filters (category, availability, search) + "Register Equipment" button
- *   3. Equipment table (Edit / View Loan)
- *   4. Register / Edit equipment pop-up
- *   5. Loan Details pop-up (modal) for items on loan
+ *   3. Equipment table: quantity and unit counts (Edit / Delete / Who has it)
+ *   4. Register / Edit equipment pop-up (Quantity and Damaged units)
+ *   5. Who has it pop-up: the open loans and reservations of one item
+ *   6. Delete confirm pop-up
  */
 $isEdit = $form['id'] > 0;
 $err = $form['errors'];
 ?>
 <?php /* ===== 1. Heading + alert messages ===== */ ?>
 <h1 class="page-title">Manage Laboratory Equipment</h1>
-<p class="page-subtitle">Availability is updated by the system when items are issued or returned</p>
+<p class="page-subtitle">Units on loan, reserved and available are worked out by the system when items are issued, reserved or returned</p>
 
 <?php if ($error): ?>
     <div class="alert alert-danger alert-icon alert-dismissible fade show py-2 small" role="alert">
@@ -44,7 +45,9 @@ $err = $form['errors'];
             <option value="">All availability</option>
             <option value="Available" <?= $availability === 'Available' ? 'selected' : '' ?>>Available</option>
             <option value="OnLoan" <?= $availability === 'OnLoan' ? 'selected' : '' ?>>On Loan</option>
+            <option value="Reserved" <?= $availability === 'Reserved' ? 'selected' : '' ?>>Reserved</option>
             <option value="Overdue" <?= $availability === 'Overdue' ? 'selected' : '' ?>>Overdue</option>
+            <option value="Damaged" <?= $availability === 'Damaged' ? 'selected' : '' ?>>Damaged</option>
         </select>
     </form>
     <button type="button" class="btn btn-brand px-4" data-bs-toggle="modal" data-bs-target="#equipmentModal" data-mode="add">+ Register Equipment</button>
@@ -54,8 +57,8 @@ $err = $form['errors'];
 <div class="table-card mb-4">
     <table id="equipment-table" class="table table-hover align-middle mb-0">
         <thead>
-            <tr><th>Code</th><th>Name</th><th>Category</th><th>Condition</th><th>Availability</th>
-                <th>Current Holder</th><th>Loan Days</th><th>Actions</th></tr>
+            <tr><th>Code</th><th>Name</th><th>Category</th><th>Condition</th><th class="text-center">Quantity</th>
+                <th>Availability</th><th>Loan Days</th><th>Actions</th></tr>
         </thead>
         <tbody>
         <?php if (!$items): ?>
@@ -65,44 +68,86 @@ $err = $form['errors'];
                     : 'No equipment yet. Click "Register Equipment" to add one.' ?>
             </td></tr>
         <?php endif; ?>
-        <?php foreach ($items as $i): $onLoan = $i['availability_status'] === 'OnLoan'; ?>
+        <?php foreach ($items as $i):
+            $id        = (int) $i['equipment_id'];
+            $available = max(0, (int) $i['available_qty']);
+            $onLoan    = (int) $i['on_loan_qty'];
+            $overdue   = (int) $i['overdue_qty'];
+            $reserved  = (int) $i['reserved_qty'];
+            $damaged   = (int) $i['damaged_qty'];
+            // Small line under the pill: the units that are out (only the parts that are not zero)
+            // (values are numbers and fixed words, so they are safe to print; only the overdue part is shown in red)
+            $out = [];
+            if ($onLoan > 0)   { $out[] = $onLoan . ' on loan' . ($overdue > 0 ? ' <span class="text-danger">(' . $overdue . ' overdue)</span>' : ''); }
+            if ($reserved > 0) { $out[] = $reserved . ' reserved'; }
+            if ($damaged > 0)  { $out[] = $damaged . ' damaged'; }
+            $itemHolders = $holders[$id] ?? [];
+        ?>
             <tr>
                 <td><?= e($i['equipment_code']) ?></td>
                 <td><?= e($i['name']) ?></td>
                 <td><?= e($i['category']) ?></td>
                 <td><?= e($i['condition_status']) ?></td>
+                <td class="text-center"><?= (int) $i['quantity'] ?></td>
                 <td>
-                    <span class="status-pill <?= $onLoan ? 'pill-onloan' : 'pill-available' ?>">
-                        <?= $onLoan ? 'On Loan' : 'Available' ?>
+                    <span class="status-pill <?= $available > 0 ? 'pill-available' : 'pill-returned' ?>">
+                        <?= $available > 0 ? $available . ' available' : 'Not available' ?>
                     </span>
+                    <?php if ($out): ?>
+                        <div class="cell-sub"><?= implode(' &middot; ', $out) ?></div>
+                    <?php endif; ?>
                 </td>
-                <td><?= $onLoan && $i['holder_name'] ? e($i['holder_name']) : '' ?></td>
                 <td><?= (int) $i['default_loan_days'] ?></td>
                 <td>
                     <div class="d-flex flex-wrap gap-3 align-items-center">
                         <button type="button" class="btn btn-link p-0" data-bs-toggle="modal" data-bs-target="#equipmentModal" data-mode="edit"
-                                data-id="<?= (int) $i['equipment_id'] ?>"
+                                data-id="<?= $id ?>"
                                 data-code="<?= e($i['equipment_code']) ?>"
                                 data-name="<?= e($i['name']) ?>"
                                 data-category="<?= e($i['category']) ?>"
+                                data-quantity="<?= (int) $i['quantity'] ?>"
+                                data-damaged="<?= $damaged ?>"
                                 data-condition="<?= e($i['condition_status']) ?>"
                                 data-days="<?= (int) $i['default_loan_days'] ?>"
-                                data-availability="<?= e($i['availability_status']) ?>"
+                                data-in-use="<?= e(EquipmentController::usageText($i)) ?>"
                                 data-registered-by="<?= e($i['registered_by_name'] ?? '') ?>"
                                 title="Edit" aria-label="Edit"><?= icon('pencil') ?></button>
                         <?php /* Delete opens the confirm pop-up below; the server refuses items that have loan records */ ?>
                         <button type="button" class="btn btn-link btn-delete p-0" data-bs-toggle="modal" data-bs-target="#deleteModal"
-                                data-id="<?= (int) $i['equipment_id'] ?>"
+                                data-id="<?= $id ?>"
                                 data-name="<?= e($i['name'] . ' (' . $i['equipment_code'] . ')') ?>"
                                 title="Delete" aria-label="Delete"><?= icon('trash') ?></button>
-                        <?php if ($onLoan && $i['holder_name']): ?>
-                            <button type="button" class="btn btn-link p-0" data-bs-toggle="modal" data-bs-target="#loanModal"
+                        <?php if ($itemHolders): ?>
+                            <button type="button" class="btn btn-link p-0" data-bs-toggle="modal" data-bs-target="#holdersModal"
                                     data-equipment="<?= e($i['name'] . ' (' . $i['equipment_code'] . ')') ?>"
-                                    data-holder="<?= e($i['holder_name'] . ' (' . $i['holder_id'] . ')') ?>"
-                                    data-issued="<?= e(fmt_date_time($i['issue_date'])) ?>"
-                                    data-due="<?= e(fmt_due($i['due_date'], $i['issue_date'])) ?>"
-                                    data-status="<?= e($i['loan_status']) ?>"
-                                    data-loan-url="<?= e(url('staff/loan?id=' . (int) $i['loan_id'])) ?>" title="View Loan" aria-label="View Loan"><?= icon('eye') ?></button>                        <?php endif; ?>
+                                    data-template="holders-<?= $id ?>" title="Who has it" aria-label="Who has it"><?= icon('eye') ?></button>
+                            <?php /* Rows for the "Who has it" pop-up (app.js copies them in when the eye is clicked) */ ?>
+                            <template id="holders-<?= $id ?>">
+                                <?php foreach ($itemHolders as $h): $isLoan = $h['kind'] === 'loan'; ?>
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold"><?= e($h['full_name']) ?></div>
+                                            <div class="cell-sub"><?= e($h['student_staff_id']) ?></div>
+                                        </td>
+                                        <td>
+                                            <?php if ($isLoan): ?>
+                                                <span class="status-pill <?= $h['status'] === 'Overdue' ? 'pill-overdue' : 'pill-onloan' ?>"><?= $h['status'] === 'Overdue' ? 'Overdue' : 'On Loan' ?></span>
+                                            <?php else: ?>
+                                                <span class="status-pill pill-reserved">Reserved</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="small"><?= $isLoan ? 'Due ' . e(fmt_due($h['due_date'], $h['issue_date'])) : 'Collect by ' . e(fmt_collect_by($h['collect_by'])) ?></td>
+                                        <td class="text-end">
+                                            <?php if ($isLoan): ?>
+                                                <a href="<?= e(url('staff/loan?id=' . (int) $h['loan_id'])) ?>"><?= e($h['loan_code'] ?: 'Open') ?></a>
+                                            <?php else: ?>
+                                                <a href="<?= e(url('staff/reservations?q=' . urlencode($h['student_staff_id']))) ?>">View</a>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </template>
+                        <?php endif; ?>
                     </div>
                 </td>
             </tr>
@@ -126,7 +171,6 @@ $err = $form['errors'];
         <form class="modal-content modal-uniform needs-validation" action="<?= url('staff/equipment/save') ?>" method="POST" novalidate>
             <?= csrf_field() ?>
             <input type="hidden" name="equipment_id" id="equipment-id" value="<?= (int) $form['id'] ?>">
-            <input type="hidden" name="availability" id="equipment-availability" value="<?= e($form['availability']) ?>">
 
             <div class="modal-header">
                 <h2 class="modal-title h5" id="equipment-modal-title"><?= $isEdit ? 'Edit Equipment' : 'Register Equipment' ?></h2>
@@ -180,6 +224,28 @@ $err = $form['errors'];
                         </div>
                     </div>
 
+                    <?php /* Units: how many the lab owns, and how many of them are damaged (damaged units are never lent) */ ?>
+                    <div class="col-md-6">
+                        <label for="quantity" class="form-label required">Quantity (units)</label>
+                        <input type="number" class="form-control <?= isset($err['quantity']) ? 'is-invalid' : '' ?>"
+                               id="quantity" name="quantity" min="1" max="<?= (int) $maxQuantity ?>" step="1" required
+                               value="<?= e($form['quantity']) ?>">
+                        <div class="invalid-feedback field-error">
+                            <?= e($err['quantity'] ?? 'Enter the quantity as a whole number (1-' . (int) $maxQuantity . ').') ?>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="damaged_qty" class="form-label">Damaged Units</label>
+                        <input type="number" class="form-control <?= isset($err['damaged']) ? 'is-invalid' : '' ?>"
+                               id="damaged_qty" name="damaged_qty" min="0" max="<?= (int) $maxQuantity ?>" step="1"
+                               value="<?= e($form['damaged']) ?>">
+                        <div class="invalid-feedback field-error">
+                            <?= e($err['damaged'] ?? 'Enter the damaged units as a whole number (0 or more).') ?>
+                        </div>
+                        <div class="form-text">Lower it when a damaged unit is repaired.</div>
+                    </div>
+
                     <div class="col-md-6">
                         <label for="default_loan_days" class="form-label required">Default Loan Period (days)</label>
                         <input type="number" class="form-control <?= isset($err['days']) ? 'is-invalid' : '' ?>"
@@ -190,11 +256,10 @@ $err = $form['errors'];
                         </div>
                     </div>
 
-                    <?php /* Availability is read-only and only shown when editing (a new item always starts as Available) */ ?>
+                    <?php /* Units now is read-only and only shown when editing (a new item starts with every undamaged unit available) */ ?>
                     <div class="col-md-6 <?= $isEdit ? '' : 'd-none' ?>" id="equipment-availability-wrap">
-                        <label for="availability_view" class="form-label">Availability (set by the system)</label>
-                        <input type="text" class="form-control" id="availability_view" disabled
-                               value="<?= $form['availability'] === 'OnLoan' ? 'On Loan' : 'Available' ?>">
+                        <label for="availability_view" class="form-label">Units Now (set by the system)</label>
+                        <input type="text" class="form-control" id="availability_view" disabled value="<?= e($form['in_use'] ?? '') ?>">
                     </div>
 
                     <?php /* Who registered this item (read-only; only when editing; "Not recorded" for older rows) */ ?>
@@ -248,26 +313,25 @@ $err = $form['errors'];
     </div>
 </div>
 
-<?php /* ===== 5. Loan Details pop-up (filled in by app.js) ===== */ ?>
-<div class="modal fade" id="loanModal" tabindex="-1" aria-labelledby="loanModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+<?php /* ===== 5. Who has it pop-up: every open loan and reservation of the clicked item (app.js copies in the rows) ===== */ ?>
+<div class="modal fade" id="holdersModal" tabindex="-1" aria-labelledby="holdersModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content modal-uniform">
             <div class="modal-header">
-                <h2 class="modal-title h5" id="loanModalLabel">Loan Details</h2>
+                <h2 class="modal-title h5" id="holdersModalLabel">Who Has It</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <dl class="row mb-0">
-                    <dt class="col-sm-4">Equipment</dt><dd class="col-sm-8" id="loan-equipment"></dd>
-                    <dt class="col-sm-4">Borrower</dt><dd class="col-sm-8" id="loan-holder"></dd>
-                    <dt class="col-sm-4">Issued on</dt><dd class="col-sm-8" id="loan-issued"></dd>
-                    <dt class="col-sm-4">Due date</dt><dd class="col-sm-8" id="loan-due"></dd>
-                    <dt class="col-sm-4">Loan status</dt><dd class="col-sm-8 mb-0" id="loan-status"></dd>
-                </dl>
+                <p class="modal-lead mb-3" id="holders-equipment"></p>
+                <div class="table-card">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th>Borrower</th><th>Status</th><th>Date</th><th class="text-end">Loan</th></tr></thead>
+                        <tbody id="holders-body"></tbody>
+                    </table>
+                </div>
+                <p class="form-text mb-0 mt-2">Open a loan to return or renew that unit.</p>
             </div>
             <div class="modal-footer">
-                <?php /* Opens the full Loan Details page (return / renew); the link is set by app.js */ ?>
-                <a id="loan-open" href="#" class="btn btn-brand px-4">Open Loan Details</a>
                 <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

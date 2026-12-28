@@ -1,0 +1,2547 @@
+{
+    "info": {
+        "name": "Laboratory Lending System",
+        "description": "All routes of the University Laboratory Equipment Lending Management System.\n\nHOW TO USE\n1. Set the collection variables (baseUrl and the login details) on the Variables tab.\n2. Run '0. Start > Open login page' first. It gets a session cookie and a CSRF token.\n3. Run one of the Login requests (Staff, Administrator or Student). Each role can only use its own folders.\n4. Every page response saves the newest CSRF token into {{csrf_token}} (collection test script), so POST requests just work.\n\nMOST ROUTES ARE WEB PAGES: GET returns HTML; POST forms answer with a 302 redirect to a page that shows a Success or Warning message. Postman follows the redirect, so you see that page.\n\nJSON ENDPOINTS: 'Borrower lookup' (GET) and 'Return loan (JSON API)' (POST). The API returns 200, 400, 401, 403, 404, 409 or 422 with a JSON body.\n\nRequests that send emails (register, setup, forgot password, reserve, issue loan, send reminder) send REAL emails. Use test addresses you own.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "event": [
+        {
+            "listen": "test",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    "// Save the newest CSRF token from any HTML page, so the next POST can send it",
+                    "const html = pm.response.text();",
+                    "const m = html.match(/name=\"csrf_token\" value=\"([a-f0-9]+)\"/);",
+                    "if (m) { pm.collectionVariables.set('csrf_token', m[1]); }"
+                ]
+            }
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost/LaboratoryLendingSystem"
+        },
+        {
+            "key": "csrf_token",
+            "value": ""
+        },
+        {
+            "key": "staffEmail",
+            "value": "staff@example.com"
+        },
+        {
+            "key": "staffPassword",
+            "value": "change-me"
+        },
+        {
+            "key": "adminEmail",
+            "value": "admin@example.com"
+        },
+        {
+            "key": "adminPassword",
+            "value": "change-me"
+        },
+        {
+            "key": "studentEmail",
+            "value": "student@example.com"
+        },
+        {
+            "key": "studentPassword",
+            "value": "change-me"
+        },
+        {
+            "key": "borrowerId",
+            "value": "1"
+        },
+        {
+            "key": "equipmentId",
+            "value": "1"
+        },
+        {
+            "key": "loanId",
+            "value": "1"
+        },
+        {
+            "key": "reservationId",
+            "value": "1"
+        },
+        {
+            "key": "userId",
+            "value": "2"
+        },
+        {
+            "key": "batchId",
+            "value": "1"
+        },
+        {
+            "key": "verifyCode",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "0. Start",
+            "description": "Run this first: it starts a session and saves the CSRF token.",
+            "item": [
+                {
+                    "name": "Open login page",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "login"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Login page opens', () => pm.response.to.have.status(200));",
+                                    "pm.test('CSRF token saved', () => pm.expect(pm.collectionVariables.get('csrf_token')).to.not.be.empty);"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "1. Login, Logout and Profile",
+            "description": "AuthController and ProfileController. One login page for everyone (email + password).",
+            "item": [
+                {
+                    "name": "Login as Staff",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "login"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "{{staffEmail}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "{{staffPassword}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Lands on the staff dashboard', () => pm.expect(pm.response.text()).to.include('Loans to Follow Up'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Login as Administrator",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "login"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "{{adminEmail}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "{{adminPassword}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Login as Student",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "login"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "{{studentEmail}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "{{studentPassword}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Login - wrong password",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "login"
+                            ]
+                        },
+                        "description": "Negative test: shows the login page again with an error.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "{{staffEmail}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "wrong-password",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Profile page",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/profile",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "profile"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Change password",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/profile/change-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "profile",
+                                "change-password"
+                            ]
+                        },
+                        "description": "Changes the password of whoever is logged in. Update the password variable afterwards.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "current_password",
+                                    "value": "{{staffPassword}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "new-password-1",
+                                    "type": "text",
+                                    "description": "New password"
+                                },
+                                {
+                                    "key": "password_confirm",
+                                    "value": "new-password-1",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Logout",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/logout",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "logout"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "2. Student accounts",
+            "description": "StudentAuthController: register, activate an existing record, forgot password, verify the emailed code, student home. Must be logged OUT for register/setup/forgot/verify.",
+            "item": [
+                {
+                    "name": "Old student login address",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "login"
+                            ]
+                        },
+                        "description": "Opens the same login page."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Register page",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/register",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "register"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Register (sends a code by email)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/register",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "register"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "student_staff_id",
+                                    "value": "ST2026099",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "Test Student",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "student@example.com",
+                                    "type": "text",
+                                    "description": "Use an address you own: a real code is emailed"
+                                },
+                                {
+                                    "key": "contact_number",
+                                    "value": "0771234567",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Activate page (existing student)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/setup",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "setup"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Activate (sends a code by email)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/setup",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "setup"
+                            ]
+                        },
+                        "description": "The code goes to the email the lab already has for this student ID.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "student_staff_id",
+                                    "value": "ST2026001",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Forgot password page",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/forgot-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "forgot-password"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Forgot password (sends a code by email)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/forgot-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "forgot-password"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "{{studentEmail}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Verify code page",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/verify",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "verify"
+                            ]
+                        },
+                        "description": "Only works after Register, Activate or Forgot password in the same session."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Verify code and set password",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/verify",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "verify"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "code",
+                                    "value": "{{verifyCode}}",
+                                    "type": "text",
+                                    "description": "Put the 6-digit code from the email in the verifyCode variable"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "password1",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password_confirm",
+                                    "value": "password1",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Student home (equipment list)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/home?q=&category=&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "home"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "category",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "Login as Student first.\ncategory: Electronics, Optics, Mechanical, Chemistry, Physics, Other\nOnly available items are listed (students can reserve only those)."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "3. Student reservations",
+            "description": "StudentReservationController. Login as Student first.",
+            "item": [
+                {
+                    "name": "Reserve equipment (sends an email)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/reserve",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "reserve"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "equipment_id",
+                                    "value": "{{equipmentId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "quantity",
+                                    "value": "1",
+                                    "description": "Units to reserve (1-3; one reservation is made per unit)"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My Reservations",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/reservations",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "reservations"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cancel my reservation",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/student/reservations/cancel",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "student",
+                                "reservations",
+                                "cancel"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "reservation_id",
+                                    "value": "{{reservationId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "4. Administrator - Manage Staff Accounts",
+            "description": "AdminController. Login as Administrator first.",
+            "item": [
+                {
+                    "name": "Admin dashboard (staff list)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/dashboard?q=",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "dashboard"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                }
+                            ]
+                        },
+                        "description": "Add ?add=1 to open the Add form, or ?edit={id} to open Edit."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Add staff account",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/staff/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "staff",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "user_id",
+                                    "value": "0",
+                                    "type": "text",
+                                    "description": "0 = new account"
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "New Staff Member",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "newstaff@example.com",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "password1",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "role",
+                                    "value": "LaboratoryStaff",
+                                    "type": "text",
+                                    "description": "LaboratoryStaff or Administrator"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Edit staff account",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/staff/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "staff",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "user_id",
+                                    "value": "{{userId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "Edited Staff Name",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "newstaff@example.com",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Activate / deactivate account",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/staff/status",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "staff",
+                                "status"
+                            ]
+                        },
+                        "description": "Switches the account between Active and Inactive.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "user_id",
+                                    "value": "{{userId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Reset staff password",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/staff/reset-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "staff",
+                                "reset-password"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "user_id",
+                                    "value": "{{userId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "password2",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password_confirm",
+                                    "value": "password2",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "5. Staff - Dashboard",
+            "description": "StaffDashboardController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Staff dashboard",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/dashboard",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "dashboard"
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "6. Staff - Manage Borrowers",
+            "description": "BorrowerController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Borrower list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/borrowers?q=&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "borrowers"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "Add ?add=1 to open the Add form, or ?edit={id} to open Edit."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Add borrower",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/borrowers/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "borrowers",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "borrower_id",
+                                    "value": "0",
+                                    "type": "text",
+                                    "description": "0 = new borrower"
+                                },
+                                {
+                                    "key": "student_staff_id",
+                                    "value": "ST2026100",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "Test Borrower",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "borrower@example.com",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "contact_number",
+                                    "value": "0771234567",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Edit borrower",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/borrowers/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "borrowers",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "borrower_id",
+                                    "value": "{{borrowerId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "student_staff_id",
+                                    "value": "ST2026100",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "Test Borrower (edited)",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "borrower@example.com",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "contact_number",
+                                    "value": "0771234567",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Delete borrower",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/borrowers/delete",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "borrowers",
+                                "delete"
+                            ]
+                        },
+                        "description": "Refused if the borrower has loans or reservations.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "borrower_id",
+                                    "value": "{{borrowerId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "7. Staff - Manage Equipment",
+            "description": "EquipmentController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Equipment list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/equipment?q=&category=&availability=&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "equipment"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "category",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "availability",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "category: Electronics, Optics, Mechanical, Chemistry, Physics, Other\navailability: Available, OnLoan, Reserved, Overdue\nAdd ?add=1 or ?edit={id} to open the form."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Add equipment",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/equipment/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "equipment",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "equipment_id",
+                                    "value": "0",
+                                    "type": "text",
+                                    "description": "0 = new item"
+                                },
+                                {
+                                    "key": "equipment_code",
+                                    "value": "EQ-900",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "name",
+                                    "value": "Test Oscilloscope",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "category",
+                                    "value": "Electronics",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "quantity",
+                                    "value": "3",
+                                    "description": "Units the lab owns (1-999)"
+                                },
+                                {
+                                    "key": "damaged_qty",
+                                    "value": "0",
+                                    "description": "Units that are damaged (0 up to quantity)"
+                                },
+                                {
+                                    "key": "condition_status",
+                                    "value": "Good",
+                                    "type": "text",
+                                    "description": "Good or Fair (damaged units go in damaged_qty)"
+                                },
+                                {
+                                    "key": "default_loan_days",
+                                    "value": "7",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "confirm_duplicate",
+                                    "value": "",
+                                    "type": "text",
+                                    "description": "Only needed when the system warns about a similar item"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Edit equipment",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/equipment/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "equipment",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "equipment_id",
+                                    "value": "{{equipmentId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "equipment_code",
+                                    "value": "EQ-900",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "name",
+                                    "value": "Test Oscilloscope (edited)",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "category",
+                                    "value": "Electronics",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "quantity",
+                                    "value": "5",
+                                    "description": "Units the lab owns (1-999)"
+                                },
+                                {
+                                    "key": "damaged_qty",
+                                    "value": "0",
+                                    "description": "Units that are damaged (0 up to quantity)"
+                                },
+                                {
+                                    "key": "condition_status",
+                                    "value": "Fair",
+                                    "type": "text",
+                                    "description": "Good or Fair (damaged units go in damaged_qty)"
+                                },
+                                {
+                                    "key": "default_loan_days",
+                                    "value": "7",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Delete equipment",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/equipment/delete",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "equipment",
+                                "delete"
+                            ]
+                        },
+                        "description": "Refused if the item has loan records or is reserved.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "equipment_id",
+                                    "value": "{{equipmentId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "8. Staff - Issue Loan",
+            "description": "LoanController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Issue Loan form",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/issue-loan",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "issue-loan"
+                            ]
+                        },
+                        "description": "Add ?borrower={id} to start with a borrower chosen."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Borrower lookup (JSON)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/issue-loan/borrowers?q=ST",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "issue-loan",
+                                "borrowers"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": "ST"
+                                }
+                            ]
+                        },
+                        "description": "Search as you type: returns a JSON list of matching borrowers."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Returns JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                                    "pm.test('Body is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Issue equipment (sends an email)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/issue-loan/save",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "issue-loan",
+                                "save"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "borrower_id",
+                                    "value": "{{borrowerId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "equipment_id[]",
+                                    "value": "{{equipmentId}}",
+                                    "type": "text",
+                                    "description": "Repeat equipment_id[] and due_date[] for more items"
+                                },
+                                {
+                                    "key": "due_date[]",
+                                    "value": "2026-12-31",
+                                    "type": "text",
+                                    "description": "YYYY-MM-DD, not before today"
+                                },
+                                {
+                                    "key": "qty[]",
+                                    "value": "1",
+                                    "description": "Units of this item (one loan is created per unit; at most 5 units in one issue)"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Issue slip (print page)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/issue-slip?batch={{batchId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "issue-slip"
+                            ],
+                            "query": [
+                                {
+                                    "key": "batch",
+                                    "value": "{{batchId}}"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Issue records",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/issue-records?q=&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "issue-records"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "9. Staff - Reservations",
+            "description": "ReservationController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Reservation list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/reservations?q=&status=Reserved&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "reservations"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "status",
+                                    "value": "Reserved"
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "status: Reserved, Collected, Cancelled, Expired"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cancel a reservation",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/reservations/cancel",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "reservations",
+                                "cancel"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "reservation_id",
+                                    "value": "{{reservationId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "10. Staff - Loan details, Return and Renew",
+            "description": "LoanController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Loan details",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/loan?id={{loanId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "loan"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id",
+                                    "value": "{{loanId}}"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Return equipment (form)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/loan/return",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "loan",
+                                "return"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "loan_id",
+                                    "value": "{{loanId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "return_date",
+                                    "value": "2026-12-20",
+                                    "type": "text",
+                                    "description": "YYYY-MM-DD"
+                                },
+                                {
+                                    "key": "condition_status",
+                                    "value": "Good",
+                                    "type": "text",
+                                    "description": "Good, Fair or Damaged"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Renew loan",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/loan/renew",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "loan",
+                                "renew"
+                            ]
+                        },
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "loan_id",
+                                    "value": "{{loanId}}",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Return loan (JSON API)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-CSRF-Token",
+                                "value": "{{csrf_token}}"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/api/loan/return",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "api",
+                                "loan",
+                                "return"
+                            ]
+                        },
+                        "description": "JSON in, JSON out.\n200 returned | 400 bad JSON | 401 not logged in | 403 not staff or bad CSRF token | 404 loan not found | 409 already returned | 422 invalid fields (errors object).",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"loan_id\": {{loanId}},\n  \"return_date\": \"2026-12-20\",\n  \"condition_status\": \"Good\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Returns JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                                    "const body = pm.response.json();",
+                                    "pm.test('Has success and message', () => { pm.expect(body).to.have.property('success'); pm.expect(body).to.have.property('message'); });",
+                                    "if (pm.response.code === 200) {",
+                                    "  pm.test('Loan is Returned', () => pm.expect(body.data.status).to.eql('Returned'));",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Return loan (JSON API) - invalid fields",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-CSRF-Token",
+                                "value": "{{csrf_token}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/api/loan/return",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "api",
+                                "loan",
+                                "return"
+                            ]
+                        },
+                        "description": "Negative test: expects 422 with an errors object (or 409/404 if the loan is already returned or missing).",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"loan_id\": {{loanId}},\n  \"return_date\": \"not-a-date\",\n  \"condition_status\": \"Broken\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Rejected (422, 409 or 404)', () => pm.expect([422, 409, 404]).to.include(pm.response.code));",
+                                    "pm.test('success is false', () => pm.expect(pm.response.json().success).to.eql(false));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Return loan (JSON API) - no CSRF token",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/api/loan/return",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "api",
+                                "loan",
+                                "return"
+                            ]
+                        },
+                        "description": "Negative test: expects 403 because the token is missing.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"loan_id\": {{loanId}},\n  \"return_date\": \"2026-12-20\",\n  \"condition_status\": \"Good\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "11. Staff - Send reminder",
+            "description": "ReminderController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Send reminder email",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/reminder/send",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "reminder",
+                                "send"
+                            ]
+                        },
+                        "description": "Sends a REAL email to the borrower.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "csrf_token",
+                                    "value": "{{csrf_token}}",
+                                    "type": "text",
+                                    "description": "Filled in automatically from the last page"
+                                },
+                                {
+                                    "key": "loan_id",
+                                    "value": "{{loanId}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "confirm_duplicate",
+                                    "value": "0",
+                                    "type": "text",
+                                    "description": "1 = send again even if one was sent today"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status 200 after the redirect', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "12. Staff - History, Notifications and Reports",
+            "description": "HistoryController, NotificationController, ReportController. Login as Staff first.",
+            "item": [
+                {
+                    "name": "Borrower history",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/history?q=&borrower={{borrowerId}}&filter=all",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "history"
+                            ],
+                            "query": [
+                                {
+                                    "key": "q",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "borrower",
+                                    "value": "{{borrowerId}}"
+                                },
+                                {
+                                    "key": "filter",
+                                    "value": "all"
+                                }
+                            ]
+                        },
+                        "description": "filter: all, current, overdue, returned, renewed"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Notifications",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/notifications?page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "notifications"
+                            ],
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Reports",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/reports?type=all&from=2026-11-01&to=2026-12-31&page=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "reports"
+                            ],
+                            "query": [
+                                {
+                                    "key": "type",
+                                    "value": "all"
+                                },
+                                {
+                                    "key": "from",
+                                    "value": "2026-11-01"
+                                },
+                                {
+                                    "key": "to",
+                                    "value": "2026-12-31"
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "type: all, active, returned, overdue, renewals\nfrom/to: YYYY-MM-DD (optional)"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Page opens (200)', () => pm.response.to.have.status(200));",
+                                    "pm.test('Not sent back to the login page', () => pm.expect(pm.response.text()).to.not.match(/<form action=\"[^\"]*\\/login\" method=\"POST\"/));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

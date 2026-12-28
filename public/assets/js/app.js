@@ -18,6 +18,7 @@
  *  14. REGISTER / EDIT EQUIPMENT POP-UP - Manage Equipment page: opens the equipment form as a pop-up
  *  15. BORROWER HISTORY PAGE         - the search box also opens a list of all borrowers
  *  16. EQUIPMENT LOAN DETAILS LIST    - the search runs by itself as you type
+ *  17. RESERVATION RULES POP-UP      - student Equipment page: shows the rules the first time on a browser
 
  */
 
@@ -286,17 +287,17 @@ if (statusModal) {
 
 
 
-    // Loan Details pop-up: fill in the borrower and loan information of the clicked item (UC07)
-    const loanModal = document.getElementById('loanModal');
-    if (loanModal) {
-        loanModal.addEventListener('show.bs.modal', function (event) {
-            const t = event.relatedTarget;   // the "View Loan" button that was clicked
-            document.getElementById('loan-equipment').textContent = t.dataset.equipment;
-            document.getElementById('loan-holder').textContent    = t.dataset.holder;
-            document.getElementById('loan-issued').textContent    = t.dataset.issued;
-            document.getElementById('loan-due').textContent       = t.dataset.due;
-            document.getElementById('loan-status').textContent    = t.dataset.status;
-            document.getElementById('loan-open').href             = t.dataset.loanUrl;   // link to the full Loan Details page
+    // Who has it pop-up: copy in the open loans and reservations of the clicked item (UC07).
+    // The rows are built by the server in a <template> next to the eye button, so nothing here needs escaping.
+    const holdersModal = document.getElementById('holdersModal');
+    if (holdersModal) {
+        holdersModal.addEventListener('show.bs.modal', function (event) {
+            const t = event.relatedTarget;   // the eye button that was clicked
+            const rows = document.getElementById(t.dataset.template);
+            document.getElementById('holders-equipment').textContent = t.dataset.equipment;
+            const body = document.getElementById('holders-body');
+            body.innerHTML = '';
+            if (rows) body.append(rows.content.cloneNode(true));
         });
     }
 
@@ -435,18 +436,28 @@ if (statusModal) {
             return Array.from(itemList.querySelectorAll('input[name="equipment_id[]"]')).map(function (i) { return i.value; });
         };
         function refreshCount() {
-            // "2 of 5 items"; the whole block (list + issue date) is hidden while nothing is selected
+            // The whole block (list + issue date) is hidden while nothing is selected
             const n = itemList.children.length;
             itemWrap.hidden = n === 0;
         }
+        const totalUnits = function () {
+            // Units chosen across all rows (the Qty boxes); the limit for one issue counts units, not rows
+            return Array.from(itemList.querySelectorAll('input[name="qty[]"]')).reduce(function (sum, box) {
+                return sum + (parseInt(box.value, 10) || 0);
+            }, 0);
+        };
+        const tooMany = function () {
+            equipmentError.textContent = 'You can issue at most ' + maxItems + ' items at a time.';
+            equipmentError.classList.add('d-block');
+        };
 
-        function addItem(it, due) {
-            // Add one equipment row (a due date box, a remove button) - at most maxItems rows
-            if (itemList.children.length >= maxItems) {
-                equipmentError.textContent = 'You can issue at most ' + maxItems + ' items at a time.';
-                equipmentError.classList.add('d-block');
+        function addItem(it, due, qty) {
+            // Add one equipment row (a quantity box, a due date box, a remove button) - at most maxItems units in total
+            if (totalUnits() >= maxItems) {
+                tooMany();
                 return;
             }
+            qty = Math.max(1, Math.min(parseInt(qty, 10) || 1, it.max || 1, maxItems - totalUnits()));
             equipmentError.classList.remove('d-block');
             itemWrap.hidden = false;                  // show the list before the date box is built (so it can be placed correctly)
 
@@ -458,6 +469,8 @@ if (statusModal) {
                 '<td class="fw-semibold item-name"></td>' +
                 '<td class="item-code"></td>' +
                 '<td class="item-category"></td>' +
+                '<td><input type="number" class="form-control item-qty" name="qty[]" min="1" step="1" required aria-label="Quantity">' +
+                    '<div class="cell-sub item-max"></div></td>' +
                 '<td class="item-issued"></td>' +
                 '<td><div class="item-date"><input type="date" class="form-control" name="due_date[]" required></div>' +
                     '<input type="hidden" name="equipment_id[]"></td>' +
@@ -467,6 +480,15 @@ if (statusModal) {
             row.querySelector('.item-category').textContent = it.category;
             row.querySelector('.item-issued').textContent = issueForm.dataset.issuedText;      // issue date and time (the time the page was opened; the exact time is saved when the issue is confirmed)
             row.querySelector('input[name="equipment_id[]"]').value = it.id;
+            const qtyBox = row.querySelector('input[name="qty[]"]');
+            qtyBox.max   = it.max;
+            qtyBox.value = qty;
+            row.querySelector('.item-max').textContent = 'Up to ' + it.max;      // how many units can be issued to this borrower
+            qtyBox.addEventListener('input', function () {
+                // Keep the total within the limit for one issue
+                equipmentError.classList.toggle('d-block', totalUnits() > maxItems);
+                if (totalUnits() > maxItems) tooMany();
+            });
             row.title = 'Default: ' + it.days + ' day' + (it.days === 1 ? '' : 's') + ' · Maximum: ' + fmtDate(latest);   // hover hint: default and latest due date
             itemList.append(row);
 
@@ -521,7 +543,7 @@ if (statusModal) {
         // The page may open with items already chosen (after a failed save): put them back with the dates that were typed
         JSON.parse(issueForm.dataset.selected || '[]').forEach(function (saved) {
             const it = equipmentItems.find(function (x) { return x.id === saved.id; });
-            if (it) addItem(it, saved.due || '');
+            if (it) addItem(it, saved.due || '', saved.qty || 1);
         });
         refreshCount();
 
@@ -536,6 +558,22 @@ if (statusModal) {
             equipmentError.textContent = 'Please select the equipment to issue.';
             equipmentError.classList.toggle('d-block', !hasEquipment);
 
+            // Quantity: every row needs 1 up to its free units, and all rows together at most maxItems
+            let qtyProblem = '';
+            rows.forEach(function (row) {
+                const box = row.querySelector('input[name="qty[]"]');
+                if (!qtyProblem && !box.validity.valid) {
+                    qtyProblem = box.validity.rangeOverflow
+                        ? 'Only ' + box.max + ' unit' + (box.max === '1' ? '' : 's') + ' of ' + row.dataset.name + ' can be issued now.'
+                        : 'Enter a quantity of 1 or more for ' + row.dataset.name + '.';
+                }
+            });
+            if (!qtyProblem && totalUnits() > maxItems) qtyProblem = 'You can issue at most ' + maxItems + ' items at a time.';
+            if (qtyProblem) {
+                equipmentError.textContent = qtyProblem;
+                equipmentError.classList.add('d-block');
+            }
+
             // Plain-language message under the list when a due date is missing, too early or too far ahead
             let dueProblem = '';
             rows.forEach(function (row) {
@@ -547,7 +585,7 @@ if (statusModal) {
             });
             if (dueProblem) dueError.textContent = dueProblem;
             dueError.classList.toggle('d-block', dueProblem !== '');
-            if (!hasBorrower || !hasEquipment || dueProblem) return;
+            if (!hasBorrower || !hasEquipment || qtyProblem || dueProblem) return;
 
             bootstrap.Modal.getOrCreateInstance(confirmModal).show();
         });
@@ -650,8 +688,8 @@ if (statusModal) {
             button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sending...';
         });
     }
-    // ===== SECTION 7b: NEEDS ATTENTION TABS (staff dashboard) =====
-    const attention = document.getElementById('needs-attention');
+    // ===== SECTION 7b: LOANS TO FOLLOW UP TABS (staff dashboard) =====
+    const attention = document.getElementById('follow-up');
     if (attention) {
         const openTab = function (id) {
             const tab = document.getElementById(id);
@@ -665,19 +703,55 @@ if (statusModal) {
         }
         document.querySelector('#reminderModal form').addEventListener('submit', function () {
             sessionStorage.setItem('dashTab', attention.querySelector('.filter-pill.active').id);
+            const pager = document.querySelector('.tab-pane.active [data-pager]');
+            if (pager) sessionStorage.setItem('dashPage', pager.dataset.page || '1');   // and the same page
         });
-        // The Due Soon and Overdue tiles open the matching tab
+        // The Due in N Days and Overdue tiles open the matching tab
         document.querySelectorAll('[data-open-tab]').forEach(function (tile) {
             tile.addEventListener('click', function () { openTab(tile.dataset.openTab); });
         });
-        // "Show all" shows the rows after the first 5; click again to hide them
-        document.querySelectorAll('.show-all-btn').forEach(function (button) {
-            button.addEventListener('click', function () {
-                const open = button.getAttribute('aria-expanded') !== 'true';
-                button.closest('.table-card').querySelectorAll('[data-extra]').forEach(function (row) { row.hidden = !open; });
-                button.setAttribute('aria-expanded', open ? 'true' : 'false');
-                button.textContent = open ? button.dataset.less : button.dataset.more;
-            });
+        // Page numbers under each table: "Showing 1-5 of 20" + Previous / 1 2 3 / Next (same look as the other lists)
+        const savedPage = parseInt(sessionStorage.getItem('dashPage') || '1', 10);
+        sessionStorage.removeItem('dashPage');
+        document.querySelectorAll('[data-pager]').forEach(function (pager) {
+            const rows    = Array.from(pager.closest('.table-card').querySelectorAll('tbody tr[data-href]'));
+            const perPage = parseInt(pager.dataset.perPage, 10);
+            const pages   = Math.max(1, Math.ceil(rows.length / perPage));
+            const info    = pager.querySelector('[data-pager-info]');
+            const list    = pager.querySelector('[data-pager-pages]');
+
+            const item = function (label, page, state) {
+                // One page button; state is 'active', 'disabled' or ''
+                const li = document.createElement('li');
+                li.className = 'page-item' + (state ? ' ' + state : '');
+                const a = document.createElement(page ? 'a' : 'span');
+                a.className = 'page-link';
+                a.textContent = label;
+                if (page) {
+                    a.href = '#';
+                    a.addEventListener('click', function (event) { event.preventDefault(); if (!state) show(page); });
+                }
+                li.appendChild(a);
+                list.appendChild(li);
+            };
+            const show = function (page) {
+                page = Math.min(Math.max(1, page), pages);
+                pager.dataset.page = page;
+                const from = (page - 1) * perPage;
+                rows.forEach(function (row, i) { row.hidden = i < from || i >= from + perPage; });
+                info.textContent = 'Showing ' + (from + 1) + '–' + Math.min(from + perPage, rows.length) + ' of ' + rows.length;
+
+                // At most 5 page numbers around the current page, with 1 and the last page at the ends
+                list.innerHTML = '';
+                if (pages === 1) return;
+                const first = Math.max(1, page - 2), last = Math.min(pages, page + 2);
+                item('Previous', page - 1, page === 1 ? 'disabled' : '');
+                if (first > 1) { item('1', 1, ''); if (first > 2) item('…', 0, 'disabled'); }
+                for (let p = first; p <= last; p++) item(String(p), p, p === page ? 'active' : '');
+                if (last < pages) { if (last < pages - 1) item('…', 0, 'disabled'); item(String(pages), pages, ''); }
+                item('Next', page + 1, page === pages ? 'disabled' : '');
+            };
+            show(pager.closest('.tab-pane').classList.contains('active') ? savedPage : 1);
         });
     }
     // ===== SECTION 8: CLICKABLE ROWS (Notifications, Reports, Dashboard) =====
@@ -718,6 +792,50 @@ if (statusModal) {
             document.getElementById('delete-borrower-submit').disabled = true;
         });
     }
+
+    // ===== SECTION 10b: RESERVE / CANCEL RESERVATION POP-UPS (student pages and staff Reservations page) =====
+    // The button that opens the pop-up carries data-id, data-name, ...; each [data-fill="name"] inside gets that value
+    // Quantity - / + buttons (Reserve pop-up): keep the number between its min and max, and grey out a button at the limit
+    function updateSteppers(scope) {
+        scope.querySelectorAll(".qty-stepper").forEach(function (group) {
+            const box = group.querySelector("input");
+            const n = parseInt(box.value, 10) || 1, min = parseInt(box.min, 10) || 1, max = parseInt(box.max, 10) || 1;
+            group.querySelector('[data-qty-step="-1"]').disabled = n <= min;
+            group.querySelector('[data-qty-step="1"]').disabled  = n >= max;
+        });
+    }
+    document.querySelectorAll(".qty-stepper").forEach(function (group) {
+        const box = group.querySelector("input");
+        group.querySelectorAll("[data-qty-step]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                const min = parseInt(box.min, 10) || 1, max = parseInt(box.max, 10) || 1;
+                box.value = Math.min(max, Math.max(min, (parseInt(box.value, 10) || 1) + parseInt(btn.dataset.qtyStep, 10)));
+                updateSteppers(group.parentNode);
+            });
+        });
+        box.addEventListener("input", function () { updateSteppers(group.parentNode); });
+    });
+
+    document.querySelectorAll(".js-fill-modal").forEach(function (modal) {
+        modal.addEventListener("show.bs.modal", function (event) {
+            const t = event.relatedTarget;
+            modal.querySelectorAll("[data-fill]").forEach(function (el) {
+                const value = t.dataset[el.dataset.fill] || "";
+                if (el.tagName === "INPUT") el.value = value; else el.textContent = value;
+            });
+            // Number boxes with a limit from the clicked button (e.g. Reserve quantity: 1 up to the units the student can take)
+            modal.querySelectorAll("[data-fill-max]").forEach(function (el) {
+                el.max   = t.dataset[el.dataset.fillMax] || "1";
+                el.value = "1";
+                updateSteppers(modal);
+            });
+            modal.querySelectorAll("[data-submit-once]").forEach(function (b) { b.disabled = false; });
+        });
+        modal.querySelector("form").addEventListener("submit", function () {
+            // Stop a double click from sending the form twice
+            modal.querySelectorAll("[data-submit-once]").forEach(function (b) { b.disabled = true; });
+        });
+    });
 
     // ===== SECTION 11: SUCCESS / WARNING POP-UP (all staff and admin pages) =====
     // The page's green (success) or red (error) message is shown as a centred pop-up instead of a bar.
@@ -869,15 +987,15 @@ if (statusModal) {
             if (warning) warning.remove();
             document.getElementById('equipment-submit').textContent = 'Save';
 
-            const availability = editing ? t.dataset.availability : 'Available';
             document.getElementById('equipment-id').value           = editing ? t.dataset.id : '0';
             document.getElementById('equipment_code').value         = editing ? t.dataset.code : equipmentModal.dataset.nextCode;   // new item: suggest the next code (can be changed)
             document.getElementById('name').value                   = editing ? t.dataset.name : '';
             document.getElementById('category').value               = editing ? t.dataset.category : '';
+            document.getElementById('quantity').value               = editing ? t.dataset.quantity : '1';
+            document.getElementById('damaged_qty').value            = editing ? t.dataset.damaged : '0';
             document.getElementById('condition_status').value       = editing ? t.dataset.condition : 'Good';
             document.getElementById('default_loan_days').value      = editing ? t.dataset.days : '7';
-            document.getElementById('equipment-availability').value = availability;
-            document.getElementById('availability_view').value      = availability === 'OnLoan' ? 'On Loan' : 'Available';
+            document.getElementById('availability_view').value      = editing ? t.dataset.inUse : '';   // e.g. "3 available · 1 on loan"
             document.getElementById('registered_by').value          = (editing && t.dataset.registeredBy) ? t.dataset.registeredBy : 'Not recorded';
             setEquipmentMode(editing);
         });
@@ -978,6 +1096,20 @@ if (statusModal) {
         if (recordsSearch.value !== '') {
             recordsSearch.focus();
             recordsSearch.setSelectionRange(recordsSearch.value.length, recordsSearch.value.length);
+        }
+    }
+
+    // ===== SECTION 17: RESERVATION RULES POP-UP (student Equipment page) =====
+    // Opens by itself only the first time on this browser (remembered in localStorage), so it does not come back on later visits.
+    // OK, the X, Esc or a click outside closes it. The "How reservations work" link opens it again at any time.
+    const rulesModal = document.getElementById('rulesModal');
+    if (rulesModal) {
+        let seen = false;
+        try { seen = localStorage.getItem('reserveRulesSeen') === '1'; } catch (err) { /* storage blocked: just show it */ }
+        // Skip it this time if another pop-up (e.g. a success message) is already open
+        if (!seen && !document.body.classList.contains('modal-open')) {
+            bootstrap.Modal.getOrCreateInstance(rulesModal).show();
+            try { localStorage.setItem('reserveRulesSeen', '1'); } catch (err) { /* ignore */ }
         }
     }
 

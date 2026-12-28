@@ -4,7 +4,7 @@
  *
  * Sections, top to bottom:
  *   1. Heading + alert messages
- *   2. Issue Equipment form (borrower, equipment list with a due date for each item, issue date)
+ *   2. Issue Equipment form (borrower, equipment list with a quantity and a due date for each item, issue date)
  *   3. Confirm pop-up (modal) shown before the loan is saved (NFR06)
  */
 $err = $form['errors'];
@@ -25,6 +25,13 @@ $err = $form['errors'];
             <a href="<?= url('staff/issue-slip?batch=' . $slipBatch) ?>" target="_blank" rel="noopener">Print Slip</a>
         <?php endif; ?>
         <button type="button" class="btn-close small" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+<?php endif; ?>
+
+<?php /* Opened from the Reservations page: the student's reserved items are already in the list */ ?>
+<?php if (!empty($fromReservation)): ?>
+    <div class="alert alert-info alert-icon py-2 small mt-3" role="alert">
+        <span>The items <?= e($form['borrower_label']) ?> reserved online are filled in below. Lower the quantity or remove any item the student is not taking, check the due dates, then issue.</span>
     </div>
 <?php endif; ?>
 
@@ -102,10 +109,12 @@ $err = $form['errors'];
             'Physics'    => '<circle cx="12" cy="12" r="1.5"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
             'Other'      => '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
         ];
-        // Available items for the search list (app.js filters them as the staff member types)
+        // Available items for the search list (app.js filters them as the staff member types).
+        // max = units that can be issued to this borrower: the free units plus the ones they reserved.
         $equipmentList = array_map(function ($eq) {
             return ['id' => (int) $eq['equipment_id'], 'code' => $eq['equipment_code'],
-                    'name' => $eq['name'], 'category' => $eq['category'], 'days' => (int) $eq['default_loan_days']];
+                    'name' => $eq['name'], 'category' => $eq['category'], 'days' => (int) $eq['default_loan_days'],
+                    'max' => max(0, (int) $eq['available_qty']) + (int) $eq['mine_qty']];
         }, $equipment);
         ?>
         <div class="mb-4">
@@ -120,7 +129,7 @@ $err = $form['errors'];
             <div id="equipment-error" class="invalid-feedback field-error <?= isset($err['equipment']) ? 'd-block' : '' ?>">
                 <?= e($err['equipment'] ?? 'Please select the equipment to issue.') ?>
             </div>
-            <div class="form-text"><?= $equipment ? 'Only available, undamaged equipment is shown. You can add up to ' . (int) $maxItems . ' items.' : 'No equipment is currently available.' ?></div>
+            <div class="form-text"><?= $equipment ? 'Only equipment with free units is shown. You can issue up to ' . (int) $maxItems . ' units in total.' : 'No equipment is currently available.' ?></div>
         </div>
         </div>
         </div>
@@ -132,8 +141,8 @@ $err = $form['errors'];
                 <table class="table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th style="width: 24%">Equipment</th><th style="width: 11%">Code</th><th style="width: 13%">Category</th>
-                            <th style="width: 20%">Issue Date</th><th style="width: 24%">Due Date</th><th style="width: 5%"></th>
+                            <th style="width: 22%">Equipment</th><th style="width: 10%">Code</th><th style="width: 12%">Category</th>
+                            <th style="width: 11%">Qty</th><th style="width: 18%">Issue Date</th><th style="width: 22%">Due Date</th><th style="width: 5%"></th>
                         </tr>
                     </thead>
                     <tbody id="item-list"></tbody>

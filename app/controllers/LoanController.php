@@ -8,6 +8,9 @@
  */
 class LoanController extends Controller
 {
+    // Condition a unit can come back in. Damaged adds 1 to the item's damaged count (see Loan::processReturn).
+    const RETURN_CONDITIONS = ['Good', 'Fair', 'Damaged'];
+
     /* =====================================================================
      * ISSUE LOAN PAGE - show the form
      * ===================================================================== */
@@ -20,12 +23,29 @@ class LoanController extends Controller
         // 'items' = the equipment rows already chosen: [['id' => 3, 'due' => '2026-11-25'], ...]
         $form = $form ?? ['borrower_id' => 0, 'borrower_label' => '', 'items' => [], 'errors' => []];
 
+        // Opened from the Reservations page (?borrower=ID): fill in the student and every item they reserved
+        $fromReservation = false;
+        if (!$form['borrower_id'] && (int) ($_GET['borrower'] ?? 0) > 0) {
+            $borrower = (new Borrower())->findById((int) $_GET['borrower']);
+            $reserved = $borrower ? (new Reservation())->reservedItemsForBorrower((int) $borrower['borrower_id']) : [];
+            if ($reserved) {
+                $fromReservation = true;
+                $form['borrower_id']    = (int) $borrower['borrower_id'];
+                $form['borrower_label'] = $borrower['full_name'] . ' (' . $borrower['student_staff_id'] . ')';
+                // One row per reserved item, with the number of units reserved ('' due = the default due date)
+                foreach (array_count_values($reserved) as $id => $count) {
+                    $form['items'][] = ['id' => (int) $id, 'due' => '', 'qty' => $count];
+                }
+            }
+        }
+
         $this->view('staff/issue_loan', [
             'title'     => 'Issue Equipment',
             'crumb'     => 'Issue Equipment',
             'active'    => 'issue',
             'user'      => Auth::user(),
-            'equipment' => (new Equipment())->availableList(),   // only Available items (UC06 step 3)
+            'equipment' => (new Equipment())->availableList((int) $form['borrower_id']),   // Available items, plus this borrower's reserved ones (UC06 step 3)
+            'fromReservation' => $fromReservation,
             'today'     => date('Y-m-d'),
             'form'      => $form,
             'maxItems'  => Loan::MAX_ITEMS_PER_ISSUE,
@@ -53,6 +73,7 @@ class LoanController extends Controller
         $borrowerId = (int) ($_POST['borrower_id'] ?? 0);
         $ids        = $_POST['equipment_id'] ?? [];
         $dues       = $_POST['due_date'] ?? [];
+        $qtys       = $_POST['qty'] ?? [];
         $today      = date('Y-m-d');          // the issue date always comes from the server
 
         $errors   = [];
@@ -61,22 +82,24 @@ class LoanController extends Controller
             $errors['borrower'] = 'Please search for and select a registered borrower.';
         }
 
-        // The chosen items, one row each: equipment id + due date (kept as typed so the form can be shown again)
+        // The chosen items, one row each: equipment id + due date + number of units (kept as typed so the form can be shown again)
         $rows = [];
         if (is_array($ids) && is_array($dues)) {
             foreach (array_values($ids) as $i => $id) {
-                $rows[] = ['id' => (int) $id, 'due' => trim((string) ($dues[$i] ?? ''))];
+                $rows[] = ['id' => (int) $id, 'due' => trim((string) ($dues[$i] ?? '')),
+                           'qty' => (int) (is_array($qtys) ? ($qtys[$i] ?? 1) : 1)];
             }
         }
 
+        $units = array_sum(array_column($rows, 'qty'));
         if (!$rows) {
             $errors['equipment'] = 'Please select the equipment to issue.';
-        } elseif (count($rows) > Loan::MAX_ITEMS_PER_ISSUE) {
+        } elseif ($units > Loan::MAX_ITEMS_PER_ISSUE) {
             $errors['equipment'] = 'You can issue at most ' . Loan::MAX_ITEMS_PER_ISSUE . ' items at a time.';
         }
 
-        // Each item: it must exist, appear only once, and have a valid due date (not before today, not too far ahead)
-        $items = [];                                   // equipment_id => due date
+        // Each item: it must exist, appear only once, have 1 or more units, and a valid due date (not before today, not too far ahead)
+        $items = [];                                   // equipment_id => ['due' => date, 'qty' => units]
         $equipmentModel = new Equipment();
         foreach ($rows as $row) {
             $equipment = $row['id'] > 0 ? $equipmentModel->findById($row['id']) : null;
@@ -85,8 +108,11 @@ class LoanController extends Controller
                 continue;
             }
             if (isset($items[$row['id']])) {
-                $errors['equipment'] = 'Each item can be added only once.';
+                $errors['equipment'] = 'Each item can be added only once. Change its quantity instead.';
                 continue;
+            }
+            if ($row['qty'] < 1) {
+                $errors['equipment'] = 'Enter a quantity of 1 or more for ' . $equipment['name'] . '.';
             }
 
             $latest = date('Y-m-d', strtotime($today . ' +' . ((int) $equipment['default_loan_days'] + Loan::MAX_EXTENSION_DAYS) . ' days'));
@@ -99,7 +125,7 @@ class LoanController extends Controller
             } elseif ($due > $latest) {
                 $errors['due'] = 'Due date is too far ahead for ' . $equipment['name'] . '. The latest allowed date is ' . date('j M Y', strtotime($latest)) . '.';
             }
-            $items[$row['id']] = $due;
+            $items[$row['id']] = ['due' => $due, 'qty' => $row['qty']];
         }
 
         // Block the issue (FR10 / NFR09) - only when the fields above are fine
@@ -269,7 +295,7 @@ class LoanController extends Controller
             'items'       => $items,
             'renewals'    => $loans->renewalsForLoans(array_column($items, 'loan_id')),
             'maxRenewals' => Loan::MAX_RENEWALS,
-            'conditions'  => EquipmentController::CONDITIONS,
+            'conditions'  => self::RETURN_CONDITIONS,
             'today'       => date('Y-m-d'),
             'success'     => flash('success'),
             'error'       => flash('error'),
@@ -327,7 +353,7 @@ class LoanController extends Controller
         } elseif ($returnDate > date('Y-m-d')) {
             $errors['return_date'] = 'Return date cannot be later than today.';
         }
-        if (!in_array($condition, EquipmentController::CONDITIONS, true)) {
+        if (!in_array($condition, self::RETURN_CONDITIONS, true)) {
             $errors['condition_status'] = 'Please select the returned condition.';
         }
         return $errors;

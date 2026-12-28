@@ -88,6 +88,13 @@ function loan_ref(int $id): string
     return 'Loan-' . str_pad((string) $id, 3, '0', STR_PAD_LEFT);
 }
 
+function fmt_collect_by(?string $value): string
+{
+    // Reservation deadline with the weekday, so students notice it: "Tue 19 Dec 2026, 5:00 PM"
+    $time = $value ? strtotime($value) : false;
+    return $time ? date('D j M Y, g:i A', $time) : '';
+}
+
 function fmt_time(?string $value): string
 {
     // Just the time ("8:57 PM"); empty when no time was recorded (00:00:00)
@@ -160,6 +167,7 @@ function icon(string $name): string
         'return'  => '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
         'profile' => '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h5"/><path d="M16.5 14.5a1.4 1.4 0 0 1 2 2L14 21l-3 .8.8-3z"/>',
         'logout'  => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+        'phone'   => '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
         'trash'   =>'<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/>',
     ];
     return '<svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '

@@ -30,6 +30,9 @@ session_set_cookie_params([
 session_start();
 Auth::enforceTimeout();
 
+// Reservations not collected in time are expired and their items made Available again (checked on every page)
+(new Reservation())->expireOld();
+
 // ===== 4. Routing: load the URL table and run the matching controller =====
 $router = new Router();
 require_once APP_ROOT . '/config/routes.php';

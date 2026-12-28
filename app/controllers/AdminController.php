@@ -96,6 +96,8 @@ class AdminController extends Controller
             $errors['email'] = 'Please enter a valid email address.';
         } elseif ($users->emailTaken($email, $id)) {
             $errors['email'] = 'This email address is already registered.';
+        } elseif ((new Borrower())->emailTaken($email)) {
+            $errors['email'] = 'This email belongs to a student. Please use another email.';   // one email = one person on the login page
         }
 
         if ($id === 0 && $role !== User::ROLE_STAFF) {      // only Laboratory Staff can be created here (there is one Administrator; Manager comes later)

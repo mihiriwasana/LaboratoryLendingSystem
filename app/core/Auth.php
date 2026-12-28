@@ -3,6 +3,8 @@
  * CORE: Session-based authentication - who is logged in, and for how long.
  *
  * Used by: AuthController (login / logout) and every page that needs the current user.
+ * One login page for everyone, by email: staff accounts are in users (login), students in borrowers (loginStudent).
+ * Either way the session holds the same fields, so every page checks the role the same way.
  */
 class Auth
 {
@@ -20,6 +22,23 @@ class Auth
             'name'  => $user['full_name'],
             'email' => $user['email'],
             'role'  => $user['role'],
+        ];
+        $_SESSION['last_activity'] = time();
+    }
+
+    public static function loginStudent(array $borrower): void
+    {
+        // A student (a borrowers row) logged in: the same session as staff, with the role Student.
+        // borrower_id is what loans and reservations use; student_id is shown on the student pages.
+        session_regenerate_id(true);
+
+        $_SESSION['user'] = [
+            'id'          => (int) $borrower['borrower_id'],
+            'name'        => $borrower['full_name'],
+            'email'       => $borrower['email'],
+            'role'        => User::ROLE_STUDENT,
+            'borrower_id' => (int) $borrower['borrower_id'],
+            'student_id'  => $borrower['student_staff_id'],
         ];
         $_SESSION['last_activity'] = time();
     }
@@ -63,7 +82,11 @@ class Auth
     /** The page each role lands on after logging in (FR01). */
     public static function homePath(string $role): string
     {
-        // Administrator goes to the admin page, Laboratory Staff to the staff dashboard
-        return $role === User::ROLE_ADMIN ? 'admin/dashboard' : 'staff/dashboard';
+        // Administrator goes to the admin page, Laboratory Staff to the staff dashboard, Students to the equipment page
+        return match ($role) {
+            User::ROLE_ADMIN   => 'admin/dashboard',
+            User::ROLE_STUDENT => 'student/home',
+            default            => 'staff/dashboard',
+        };
     }
 }

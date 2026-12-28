@@ -2,7 +2,8 @@
 /**
  * LOGIN / LOGOUT PAGE controller.
  *
- * Handles login (UC01) and logout (UC03).
+ * Handles login (UC01) and logout (UC03) for everyone: Administrator and Laboratory Staff (users table)
+ * and Students (borrowers table) all log in here with their email and password.
  * Page: /login   View: app/views/auth/login.php
  */
 class AuthController extends Controller
@@ -49,11 +50,17 @@ class AuthController extends Controller
             $this->failLogin('Please enter a valid email address.', $email);
         }
 
+        // One login page for everyone: staff accounts are in users; if the email is not there, look in borrowers (students)
         $user = (new User())->findByEmail($email);
 
-                // Unknown email: generic message
         if (!$user) {
-            $this->failLogin('Invalid email or password.', $email);
+            $borrower = (new Borrower())->findByEmail($email);
+            // Unknown email, no online account yet (no password), or wrong password: the same generic message
+            if (!$borrower || !$borrower['password_hash'] || !password_verify($password, $borrower['password_hash'])) {
+                $this->failLogin('Invalid email or password.', $email);
+            }
+            Auth::loginStudent($borrower);
+            $this->redirect(Auth::homePath(User::ROLE_STUDENT));
         }
 
         // FR02: deactivated accounts cannot log in (checked BEFORE the password)

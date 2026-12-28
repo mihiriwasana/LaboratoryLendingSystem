@@ -19,8 +19,9 @@ CREATE TABLE borrowers (
     borrower_id       INT AUTO_INCREMENT PRIMARY KEY,
     student_staff_id  VARCHAR(20) NOT NULL UNIQUE,
     full_name         VARCHAR(100) NOT NULL,
-    email             VARCHAR(150) NOT NULL,
+    email             VARCHAR(150) NOT NULL UNIQUE,   -- students log in with it (never the same as a staff email in users)
     contact_number    VARCHAR(20) NOT NULL,
+    password_hash     VARCHAR(255) NULL,              -- student login password (NULL = no online account yet)
     registered_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_by        INT NULL,                       -- staff member who registered the borrower
     CONSTRAINT fk_borrowers_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
@@ -31,11 +32,15 @@ CREATE TABLE equipment (
     equipment_code       VARCHAR(30) NOT NULL UNIQUE,
     name                 VARCHAR(100) NOT NULL,
     category             VARCHAR(50) NOT NULL,
-    condition_status     ENUM('Good', 'Fair', 'Damaged') NOT NULL DEFAULT 'Good',
-    availability_status  ENUM('Available', 'OnLoan') NOT NULL DEFAULT 'Available',
+    quantity             INT NOT NULL DEFAULT 1,      -- how many identical units of this item the lab has
+    damaged_qty          INT NOT NULL DEFAULT 0,      -- how many of those units are damaged (cannot be lent)
+    condition_status     ENUM('Good', 'Fair') NOT NULL DEFAULT 'Good',   -- general condition of the usable units
+    -- Availability is not stored: available = quantity - damaged_qty - units on loan - units reserved (see Equipment model)
     default_loan_days    INT NOT NULL,
     created_by           INT NULL,                    -- staff member who registered the equipment
     CONSTRAINT chk_equipment_loan_days CHECK (default_loan_days > 0),
+    CONSTRAINT chk_equipment_quantity  CHECK (quantity >= 1),
+    CONSTRAINT chk_equipment_damaged   CHECK (damaged_qty BETWEEN 0 AND quantity),
     CONSTRAINT fk_equipment_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
 ) ENGINE = InnoDB;
 
@@ -95,6 +100,25 @@ CREATE TABLE notifications (
     CONSTRAINT fk_notifications_loan    FOREIGN KEY (loan_id) REFERENCES loans (loan_id),
     CONSTRAINT fk_notifications_sent_by FOREIGN KEY (sent_by) REFERENCES users (user_id),
     INDEX idx_notifications_loan_status_sent (loan_id, delivery_status, sent_at)
+) ENGINE = InnoDB;
+
+-- Student reservations: an item reserved online stays Reserved until staff issue it, or until collect_by passes
+CREATE TABLE reservations (
+    reservation_id  INT AUTO_INCREMENT PRIMARY KEY,
+    borrower_id     INT NOT NULL,                       -- the student who reserved it
+    equipment_id    INT NOT NULL,
+    reserved_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    collect_by      DATETIME NOT NULL,                  -- end of the next working day, 5:00 PM
+    status          ENUM('Reserved', 'Collected', 'Cancelled', 'Expired') NOT NULL DEFAULT 'Reserved',
+    closed_at       DATETIME NULL,                      -- when it was collected, cancelled or expired
+    loan_id         INT NULL,                           -- the loan created when staff issued it
+    CONSTRAINT fk_reservations_borrower  FOREIGN KEY (borrower_id)  REFERENCES borrowers (borrower_id) ON DELETE CASCADE,
+    CONSTRAINT fk_reservations_equipment FOREIGN KEY (equipment_id) REFERENCES equipment (equipment_id) ON DELETE CASCADE,
+    CONSTRAINT fk_reservations_loan      FOREIGN KEY (loan_id)      REFERENCES loans (loan_id),
+    CONSTRAINT chk_reservations_collect_by CHECK (collect_by > reserved_at),
+    INDEX idx_reservations_status_collect (status, collect_by),
+    INDEX idx_reservations_borrower_status (borrower_id, status),
+    INDEX idx_reservations_equipment_status (equipment_id, status)
 ) ENGINE = InnoDB;
 
 -- The first Administrator account is created by a one-time PHP setup script,

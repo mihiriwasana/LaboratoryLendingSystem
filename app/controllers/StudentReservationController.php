@@ -1,0 +1,83 @@
+<?php
+/**
+ * STUDENT RESERVATIONS controller - a logged-in student reserves equipment online and sees or cancels their reservations.
+ *
+ * Pages: POST /student/reserve, GET /student/reservations, POST /student/reservations/cancel
+ * View:  app/views/student/reservations.php (inside layouts/student.php)
+ * Rules: Reservation model (at most 3 reserved, none while an item is overdue, collect by the next working day 5:00 PM).
+ */
+class StudentReservationController extends Controller
+{
+    public function reserve(): void
+    {
+        // Reserve one or more units of an available item, email a confirmation, then show My Reservations
+        $student = $this->requireStudent();
+        if (!verify_csrf()) {
+            $this->back('student/home', 'error', 'Your session has expired. Please try again.');
+        }
+
+        $qty     = filter_var($_POST['quantity'] ?? '1', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => Reservation::MAX_PER_STUDENT]]);
+        if ($qty === false) {
+            $this->back('student/home', 'error', 'Please choose a quantity from 1 to ' . Reservation::MAX_PER_STUDENT . '.');
+        }
+        $saved   = null;
+        $problem = (new Reservation())->reserve((int) $student['id'], (int) ($_POST['equipment_id'] ?? 0), $qty, $saved);
+        if ($problem !== null) {
+            $this->back('student/home', 'error', $problem);
+        }
+
+        $note = $this->emailConfirmation($student, $saved) ? '' : ' (We could not send the confirmation email, but your reservation is saved.)';
+        $this->back('student/reservations', 'success',
+            'Equipment reserved successfully. Please collect ' . ($qty === 1 ? 'it' : 'them') . ' from the lab by ' . fmt_collect_by($saved['collect_by']) . '.' . $note);
+    }
+
+    public function index(): void
+    {
+        // My Reservations: reserved ones (with Cancel) and past ones
+        $student = $this->requireStudent();
+        $this->view('student/reservations', [
+            'title'        => 'My Reservations',
+            'active'       => 'reservations',
+            'student'      => $student,
+            'reservations' => (new Reservation())->listForStudent((int) $student['id']),
+            'maxReserved'  => Reservation::MAX_PER_STUDENT,
+            'error'        => flash('error'),
+            'success'      => flash('success'),
+        ], 'student');
+    }
+
+    public function cancel(): void
+    {
+        // Cancel one of the student's own reservation lines (every unit in it)
+        $student = $this->requireStudent();
+        if (!verify_csrf()) {
+            $this->back('student/reservations', 'error', 'Your session has expired. Please try again.');
+        }
+        $problem = (new Reservation())->cancel(Reservation::idsFromPost(), (int) $student['id']);
+        $this->back('student/reservations', $problem ? 'error' : 'success', $problem ?? 'Reservation cancelled successfully.');
+    }
+
+    private function back(string $path, string $type, string $message): void
+    {
+        flash($type, $message);
+        $this->redirect($path);
+    }
+
+    private function emailConfirmation(array $student, array $item): bool
+    {
+        // Confirmation email to the address the student registered with; returns false if it could not be sent
+        $borrower = (new Borrower())->findById((int) $student['id']);
+        if (!$borrower) {
+            return false;
+        }
+        $qty  = (int) ($item['qty'] ?? 1);
+        $body = 'Dear ' . $borrower['full_name'] . ",\n\n"
+              . "You have reserved this equipment:\n\n"
+              . '    ' . $item['name'] . ' (' . $item['equipment_code'] . ')' . ($qty > 1 ? ' x ' . $qty : '') . "\n\n"
+              . 'Please collect ' . ($qty > 1 ? 'them' : 'it') . ' from the laboratory by ' . fmt_collect_by($item['collect_by']) . ".\n"
+              . "Bring your student ID card. If you do not collect it by then, the reservation is cancelled automatically.\n\n"
+              . "If you no longer need it, please cancel it on the My Reservations page so another student can use it.\n\n"
+              . "Thank you,\nUniversity Laboratory";
+        return Mailer::send($borrower['email'], $borrower['full_name'], 'Equipment reserved: ' . $item['name'], $body) === null;
+    }
+}

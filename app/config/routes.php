@@ -3,13 +3,31 @@
  * Route table: URL + HTTP method => Controller@method
  */
 
-// ===== LOGIN PAGE (AuthController) - UC01 login, UC03 logout =====
+// ===== LOGIN PAGE (AuthController) - UC01 login, UC03 logout (Administrator, Laboratory Staff and Students) =====
 $router->get('',        'AuthController@showLogin');
 $router->get('login',   'AuthController@showLogin');
 $router->post('login',  'AuthController@login');
 $router->post('logout', 'AuthController@logout');
 $router->get('profile', 'ProfileController@index');   // Profile page (any logged-in user)
 $router->post('profile/change-password', 'ProfileController@changePassword');   // Change own password
+
+// ===== STUDENT ACCOUNTS (StudentAuthController) - register, activate, forgot password, equipment page =====
+// (students log in on the same login page as staff; the old student login address opens it)
+$router->get('student/login',     'AuthController@showLogin');
+$router->get('student/register',  'StudentAuthController@showRegister');
+$router->post('student/register', 'StudentAuthController@register');
+$router->get('student/setup',     'StudentAuthController@showSetup');
+$router->post('student/setup',    'StudentAuthController@setup');
+$router->get('forgot-password',   'StudentAuthController@showForgot');
+$router->post('forgot-password',  'StudentAuthController@forgot');
+$router->get('student/verify',    'StudentAuthController@showVerify');
+$router->post('student/verify',   'StudentAuthController@verify');
+$router->get('student/home',      'StudentAuthController@home');
+
+// ===== STUDENT RESERVATIONS (StudentReservationController) - reserve online, My Reservations, cancel =====
+$router->post('student/reserve',              'StudentReservationController@reserve');
+$router->get('student/reservations',          'StudentReservationController@index');
+$router->post('student/reservations/cancel',  'StudentReservationController@cancel');
 
 // ===== ADMIN PAGE (AdminController) - Manage Staff Accounts =====
 $router->get('admin/dashboard', 'AdminController@dashboard');
@@ -37,6 +55,10 @@ $router->post('staff/issue-loan/save',     'LoanController@issueSave');
 $router->get('staff/issue-loan/borrowers', 'LoanController@borrowerLookup');
 $router->get('staff/issue-slip',           'LoanController@slip');
 $router->get('staff/issue-records',        'LoanController@records');
+
+// ===== RESERVATIONS PAGE (ReservationController) - equipment students reserved online =====
+$router->get('staff/reservations',         'ReservationController@index');
+$router->post('staff/reservations/cancel', 'ReservationController@cancel');
 
 // ===== LOAN DETAILS PAGE (LoanController) - UC07 return, UC08 renew, FR12-FR16 =====
 $router->get('staff/loan',          'LoanController@details');

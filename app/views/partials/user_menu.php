@@ -2,7 +2,7 @@
 /**
  * PARTIAL: profile menu in the top bar (FR03 log out).
  * The avatar, name and role are one clickable button; it opens a small menu with Profile and Log out.
- * Shared by layouts/staff.php and layouts/admin.php, so every page has the same header (NFR06).
+ * Shared by layouts/staff.php, layouts/admin.php and layouts/student.php, so every page has the same header (NFR06).
  *
  * The including layout must set: $user (name), $roleLabel; it may set $avatarImage
  * (a file in public/assets/img/avatars/, default staff.svg; the administrator layout uses admin.svg).

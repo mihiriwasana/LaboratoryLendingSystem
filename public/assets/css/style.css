@@ -331,6 +331,14 @@ label.required::after {
 .pill-available { background: #dff0e5; color: #1f6b3d; }
 .pill-onloan    { background: #dcebea; color: var(--brand-heading); }
 .pill-returned  { background: #eceeee; color: #4a5557; }
+.pill-reserved  { background: #fbefd5; color: #7a5200; }
+/* Reservation status: Reserved, Collected, Cancelled, Expired */
+.pill-res-reserved  { background: #fbefd5; color: #7a5200; }
+.pill-res-collected { background: #dff0e5; color: #1f6b3d; }
+.pill-res-cancelled,
+.pill-res-expired   { background: #eceeee; color: #4a5557; }
+/* Small text buttons inside tables (Issue, Reserve) keep their small size */
+.table-card td a.btn-sm { font-size: .875rem; line-height: 1.5; }
 
 /* ===== Borrower History: filter buttons (All / Current / Overdue / Returned / Renewed) ===== */
 .filter-pill { display: inline-block; padding: .4rem 1.3rem; border: 1px solid #d5dcdc; border-radius: 999px;
@@ -425,7 +433,13 @@ label.required::after {
 
 /* Pop-up message text: dark enough to read easily (replaces the pale grey "text-muted") */
 .modal-lead { color: #2b3638; font-size: .95rem; line-height: 1.5; }
-
+/* Quantity box with - / + buttons (Reserve pop-up) */
+.qty-stepper { width: 9.5rem; }
+.qty-stepper .btn { width: 2.6rem; font-size: 1.1rem; line-height: 1; color: var(--brand-heading); border-color: #d5dcdc; }
+.qty-stepper .btn:hover:not(:disabled) { background: #eef5f5; color: var(--brand-heading); }
+.qty-stepper .form-control { font-weight: 600; -moz-appearance: textfield; }
+.qty-stepper .form-control::-webkit-outer-spin-button,
+.qty-stepper .form-control::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* Label + value list inside a pop-up (Send Reminder) */
 .modal-details { font-size: .95rem; }
 .modal-details dt { font-weight: 500; color: #4a5557; }
@@ -529,19 +543,24 @@ label.required::after {
 .history-tile span { font-size: .85rem; color: #6b7678; }
 .history-tile.is-alert strong { color: #b42318; }
 .cell-sub { font-size: .85rem; color: #6b7678; }
-/* Needs Attention (staff dashboard): same fixed column widths in both tabs */
+/* Borrower phone next to the ID (Loans to Follow Up): a little darker, with a small phone icon */
+.cell-phone { color: #2b3638; white-space: nowrap; }
+.cell-phone .action-icon { width: .85em; height: .85em; margin-right: .25rem; vertical-align: -.08em; }
+/* Loans to Follow Up (staff dashboard): same fixed column widths in both tabs */
 .loan-table { table-layout: fixed; min-width: 800px; }
 .loan-table th:nth-child(1) { width: 22%; }
 .loan-table th:nth-child(2) { width: 25%; }
 .loan-table th:nth-child(3) { width: 21%; }
 .loan-table th:nth-child(4) { width: 17%; }
 .loan-table th:nth-child(5) { width: 15%; }
-/* Count on each tab, label under the due date, and the Show all button */
-.tab-count { margin-left: .3rem; font-weight: 700; }
+/* Count on each tab and the label under the due date */
+/* Count badge inside the Overdue / Due in N Days tabs: a small round number */
+.tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem;
+             margin-left: .5rem; padding: 0 .45rem; border-radius: 999px; font-size: .78rem; font-weight: 700; line-height: 1; vertical-align: middle; }
+.tab-count.count-overdue { background: #fbe3e1; color: #a52a1f; }
+.tab-count.count-duesoon { background: #fbefd5; color: #8a5a00; }
+.filter-pill.active .tab-count { background: #fff; }
 .due-pill { margin-top: .25rem; padding: .1rem .6rem; font-size: .8rem; }
-.show-all-btn { display: block; width: 100%; padding: .65rem; border: 0; border-top: 1px solid #dee2e6; background: #fff;
-                color: var(--brand-teal-dark); font-weight: 600; font-size: .9rem; }
-.show-all-btn:hover { background: #eef5f5; }
 .btn-soft, .table-card a.btn-soft { background: #e3efed; color: var(--brand-heading); border: 0; font-weight: 500; text-decoration: none !important; }
 .btn-soft:hover, .table-card a.btn-soft:hover { background: #d3e6e3; color: var(--brand-heading); text-decoration: none !important; }
 #history-lookup .form-control { height: 100%; }   /* the search box is exactly as tall as the Search button beside it */
@@ -617,9 +636,21 @@ label.required::after {
 
 /* Issue Records: the list of item names under "n items" stays on one line */
 .records-names { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Dashboard Quick Actions: a small picture before each label */
-.quick-btn { display: flex; align-items: center; justify-content: center; gap: .55rem; }
+/* Dashboard Quick Actions: picture + label start at the same place on every button, so the icons and labels line up */
+a.btn.quick-btn { display: flex; align-items: center; justify-content: flex-start; gap: .75rem; padding-left: 1.25rem; padding-right: 1rem; text-align: left; }
 .quick-icon { width: 18px; height: 18px; flex: none; }
 /* Breadcrumb: "Home" is a link back to the dashboard */
 .breadcrumb-home { color: var(--text-muted); text-decoration: none; }
 .breadcrumb-home:hover { color: var(--brand-heading); text-decoration: underline; }
+
+/* Student portal: links under the login and register forms */
+.student-links { display: flex; flex-direction: column; align-items: center; gap: .5rem; margin-top: 1.25rem; font-size: .875rem; }
+.student-links a { color: var(--brand-teal-dark); }
+
+/* Login page: "Forgot password?" link and the "New student? Register" line under the form */
+.forgot-text a { color: var(--brand-teal-dark); }
+.login-register { margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px solid #e3e8e8; text-align: center; font-size: .9rem; color: var(--text-muted); }
+.login-register a { color: var(--brand-teal-dark); font-weight: 600; }
+
+/* Dashboard Quick Actions: "2 reserved" badge on the Reservations button */
+.quick-count { margin-left: auto; background: #fbefd5; color: #7a5200; border-radius: 999px; padding: .1rem .6rem; font-size: .75rem; font-weight: 600; }
