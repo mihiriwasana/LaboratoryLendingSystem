@@ -114,7 +114,8 @@ $err = $form['errors'];
         $equipmentList = array_map(function ($eq) {
             return ['id' => (int) $eq['equipment_id'], 'code' => $eq['equipment_code'],
                     'name' => $eq['name'], 'category' => $eq['category'], 'days' => (int) $eq['default_loan_days'],
-                    'max' => max(0, (int) $eq['available_qty']) + (int) $eq['mine_qty']];
+                    'max' => max(0, (int) $eq['available_qty']) + (int) $eq['mine_qty'],
+                    'reserved' => (int) $eq['mine_qty']];      // units this borrower reserved online
         }, $equipment);
         ?>
         <div class="mb-4">
@@ -136,7 +137,8 @@ $err = $form['errors'];
 
         <?php /* --- Chosen equipment + issue date: shown only once at least one item is selected (app.js shows / hides it) --- */ ?>
         <div id="item-list-wrap" class="mb-3" <?= !empty($form['items']) ? '' : 'hidden' ?>>
-            <div class="mb-2"><span class="form-label mb-0">Selected Equipment</span></div>
+            <div class="mb-2"><span class="form-label mb-0">Selected Equipment</span>
+                <span class="unit-count" id="unit-count"></span><?php /* "(3 of 5 units)", kept up to date by app.js */ ?></div>
             <div class="table-card">
                 <table class="table align-middle mb-0">
                     <thead>

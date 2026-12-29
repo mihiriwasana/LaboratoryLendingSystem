@@ -654,3 +654,50 @@ a.btn.quick-btn { display: flex; align-items: center; justify-content: flex-star
 
 /* Dashboard Quick Actions: "2 reserved" badge on the Reservations button */
 .quick-count { margin-left: auto; background: #fbefd5; color: #7a5200; border-radius: 999px; padding: .1rem .6rem; font-size: .75rem; font-weight: 600; }
+
+/* Issue Equipment: the - / + quantity control inside the narrow Qty column */
+.item-row .qty-stepper { width: 7.5rem; }
+.item-row .qty-stepper .btn { width: 2rem; font-size: 1rem; }
+/* A link-style button inside a small grey line (e.g. "1 damaged · Mark repaired") */
+button.link-inline { background: none; border: 0; padding: 0; font: inherit; color: var(--brand-teal-dark); text-decoration: underline; cursor: pointer; }
+button.link-inline:hover { color: var(--brand-teal); }
+
+/* Section headings inside a form pop-up (e.g. Register Equipment): small teal label with a thin line under it */
+.form-section-title {
+    font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--brand-teal-dark); margin: 1.5rem 0 .9rem; padding-bottom: .4rem;
+    border-bottom: 1px solid #e3e8e9;
+}
+.modal-body > .form-section-title:first-child { margin-top: 0; }
+
+/* Register / Edit Equipment: the number boxes (Quantity, Damaged Units, Loan Period) only need a few digits,
+   so keep them about as wide as their labels instead of filling the whole column */
+#equipmentModal input[type="number"] { max-width: 10rem; }
+
+/* Issue Equipment, Qty column: the "Up to N" note sits beside the - / + box (not under it),
+   so the box lines up with the other cells of the row */
+.item-row .qty-cell { display: flex; align-items: center; gap: .6rem; }
+.item-row .qty-cell .cell-sub { margin: 0; white-space: nowrap; }
+.item-row td { vertical-align: middle; }
+.item-row .qty-cell .qty-stepper { flex: none; }
+/* Issue Equipment Qty box: the - / + buttons get the same height as the number and the Due Date box (2.3rem),
+   so the three parts join up as one neat box */
+#item-list .qty-stepper .btn,
+#item-list .qty-stepper .form-control { height: 2.3rem; }
+#item-list .qty-stepper .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+#item-list .qty-stepper .form-control { padding-left: .25rem; padding-right: .25rem; }
+/* Issue Equipment: "(3 of 5 units)" beside the Selected Equipment heading; teal and bold when the limit is reached */
+.unit-count { font-size: .85rem; color: #5f6b6d; margin-left: .35rem; }
+.unit-count.is-full { color: var(--brand-teal-dark); font-weight: 600; }
+/* Renew All pop-up table: compact rows, the new due date in teal */
+.renew-all-table th { font-size: .85rem; }
+.renew-all-table td { font-size: .92rem; padding-top: .55rem; padding-bottom: .55rem; }
+.renew-all-new strong { color: var(--brand-teal-dark); }
+
+/* Staff Reservations: a heading row per student, item lines under it */
+.res-table .res-student td { background: #f3f8f8; border-top: 2px solid #d5e3e4; padding-top: .55rem; padding-bottom: .55rem; }
+.res-table tbody tr.res-student:first-child td { border-top: 0; }
+.res-table .res-line td:first-child { padding-left: 1.75rem; }
+.res-today { display: inline-block; margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px;
+             font-size: .75rem; font-weight: 600; background: #fde2e1; color: #a12622; }
+.res-table .res-student a.btn-brand { color: #fff; text-decoration: none !important; padding: .3rem .9rem; font-weight: 600; }

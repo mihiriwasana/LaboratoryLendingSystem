@@ -95,7 +95,7 @@ class LoanController extends Controller
         if (!$rows) {
             $errors['equipment'] = 'Please select the equipment to issue.';
         } elseif ($units > Loan::MAX_ITEMS_PER_ISSUE) {
-            $errors['equipment'] = 'You can issue at most ' . Loan::MAX_ITEMS_PER_ISSUE . ' items at a time.';
+            $errors['equipment'] = 'You can issue at most ' . Loan::MAX_ITEMS_PER_ISSUE . ' units at a time.';
         }
 
         // Each item: it must exist, appear only once, have 1 or more units, and a valid due date (not before today, not too far ahead)
@@ -141,7 +141,7 @@ class LoanController extends Controller
                     flash('slip_batch', (string) $batchId);          // the success pop-up gets a "Print Slip" button
                 }
                 flash('success', 'Equipment issued successfully.' . $note);
-                $this->redirect('staff/issue-loan');
+                $this->redirect('staff/loan?id=' . (int) $loanIds[0]);   // open the details of this issue (the Success pop-up shows there)
             }
             $errors['general'] = $problem;
         }
@@ -180,6 +180,19 @@ class LoanController extends Controller
             return null;
         }
         $first = $items[0];
+
+        // One slip line per item and due date: units of the same item due on the same day are shown once with their quantity
+        // (e.g. "Biker 500 ml, Qty 2, Loan-047, Loan-048")
+        $lines = [];
+        foreach ($items as $it) {
+            $key = $it['equipment_id'] . '|' . $it['due_date'];
+            if (!isset($lines[$key])) {
+                $lines[$key] = $it + ['qty' => 0, 'loan_refs' => []];
+            }
+            $lines[$key]['qty']++;
+            $lines[$key]['loan_refs'][] = loan_ref((int) $it['loan_id']);
+        }
+
         return [
             'issue_ref'        => batch_ref($batchId),
             'borrower_name'    => $first['borrower_name'],
@@ -187,7 +200,9 @@ class LoanController extends Controller
             'borrower_email'   => $first['borrower_email'],
             'issued_by_name'   => $first['issued_by_name'],
             'issued_at'        => fmt_date_time($first['issue_date']),
-            'items'            => $items,
+            'items'            => $items,                  // one row per unit (loan)
+            'lines'            => array_values($lines),    // grouped, for the slip table
+            'total_units'      => count($items),
         ];
     }
 
@@ -204,9 +219,10 @@ class LoanController extends Controller
         $html = ob_get_clean();
 
         $text = "Dear " . $slip['borrower_name'] . ",\n\nThe following equipment was issued to you (" . $slip['issue_ref'] . ", " . $slip['issued_at'] . "):\n\n";
-        foreach ($slip['items'] as $it) {
-            $text .= '- ' . $it['equipment_name'] . ' (' . $it['equipment_code'] . '), due ' . fmt_due($it['due_date'], $it['issue_date']) . "\n";
+        foreach ($slip['lines'] as $it) {
+            $text .= '- ' . $it['equipment_name'] . ' (' . $it['equipment_code'] . '), Qty ' . $it['qty'] . ', due ' . fmt_due($it['due_date'], $it['issue_date']) . "\n";
         }
+        $text .= 'Total: ' . $slip['total_units'] . ($slip['total_units'] === 1 ? ' unit' : ' units') . "\n";
         $text .= "\nPlease return each item to the laboratory on or before its due date.\n\nUniversity Laboratory";
 
         $problem = Mailer::send($to, $slip['borrower_name'], 'Equipment issued: ' . $slip['issue_ref'], $text, $html);
@@ -297,6 +313,7 @@ class LoanController extends Controller
             'maxRenewals' => Loan::MAX_RENEWALS,
             'conditions'  => self::RETURN_CONDITIONS,
             'today'       => date('Y-m-d'),
+            'slipBatch'   => (int) flash('slip_batch'),                // set right after an issue: the Print Slip button
             'success'     => flash('success'),
             'error'       => flash('error'),
         ], 'staff');
@@ -328,10 +345,22 @@ class LoanController extends Controller
 
         $errors = $this->returnErrors($loan, $returnDate, $condition);
 
+        // "Return All": every item of this issue that is still out (the server works out the list, so it cannot be changed in the browser)
+        $returnAll = ($_POST['return_all'] ?? '') === '1';
+        $ids = [$loanId];
+        if ($returnAll) {
+            $items = $loan['batch_id'] ? $loans->batchLoans((int) $loan['batch_id']) : [$loan];
+            $ids   = array_map('intval', array_column(array_filter($items, fn($it) => $it['status'] !== 'Returned'), 'loan_id'));
+            if (!$ids) {
+                $errors['general'] = 'Return failed. All the items of this issue have already been returned.';
+            }
+        }
+
         if (!$errors) {
-            $problem = $loans->processReturn($loanId, $returnDate, $condition);
+            $problem = $loans->processReturnMany($ids, $returnDate, $condition);
             if ($problem === null) {
-                flash('success', 'Equipment returned successfully.');
+                $n = count($ids);
+                flash('success', $n === 1 ? 'Equipment returned successfully.' : $n . ' items returned successfully.');
                 $this->redirect('staff/loan?id=' . $loanId);
             }
             $errors['general'] = $problem;       // e.g. the loan was already returned
@@ -446,6 +475,54 @@ class LoanController extends Controller
         } else {
             $loan = $loans->findDetails($loanId);       // UC08 step 8: show the new due date and renewals used
             flash('success', 'Equipment renewed successfully.');
+        }
+        $this->redirect('staff/loan?id=' . $loanId);
+    }
+
+    public function renewAll(): void
+    {
+        // Renew All on Loan Details: renew every unit of this issue that can be renewed (each by its own loan period),
+        // skip the ones that cannot (overdue, limit reached) and say which. Each unit is renewed and logged on its own,
+        // using the same checks as the single Renew button.
+        $this->requireRole(User::ROLE_STAFF);
+        $loanId = (int) ($_POST['loan_id'] ?? 0);
+        if (!verify_csrf()) {
+            flash('error', 'Your session has expired. Please try again.');
+            $this->redirect('staff/loan?id=' . $loanId);
+        }
+
+        $loans = new Loan();
+        $loans->refreshoverdueStatus();                 // a unit that became overdue since the page was opened is skipped
+        $loan  = $loans->findDetails($loanId);
+        if (!$loan) {
+            flash('error', 'That loan could not be found.');
+            $this->redirect('staff/dashboard');
+        }
+        $items = $loan['batch_id'] ? $loans->batchLoans((int) $loan['batch_id']) : [$loan];
+
+        $renewed = 0;
+        $skipped = [];                                  // reason => number of units
+        foreach ($items as $it) {
+            if ($it['status'] === 'Returned') {
+                continue;                               // already back: not part of Renew All
+            }
+            $problem = $loans->renewBlockReason($it) ?? $loans->renew((int) $it['loan_id'], (int) Auth::user()['id']);
+            if ($problem === null) {
+                $renewed++;
+            } else {
+                $reason = preg_replace('/^Renewal failed\. /', '', $problem);
+                $skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
+            }
+        }
+
+        $notes = '';
+        foreach ($skipped as $reason => $n) {
+            $notes .= ' ' . $n . ($n === 1 ? ' unit' : ' units') . ' could not be renewed: ' . $reason;
+        }
+        if ($renewed === 0) {
+            flash('error', 'Renewal failed. None of these items could be renewed. ' . implode(' ', array_keys($skipped)));
+        } else {
+            flash('success', $renewed . ($renewed === 1 ? ' unit' : ' units') . ' renewed successfully.' . $notes);
         }
         $this->redirect('staff/loan?id=' . $loanId);
     }

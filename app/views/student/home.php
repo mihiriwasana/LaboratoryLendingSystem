@@ -16,6 +16,14 @@
     </div>
 <?php endforeach; ?>
 
+<?php /* At the limit: say so before the student tries, and point to My Reservations */ ?>
+<?php if ((int) $reservedNow >= (int) $maxReserved): ?>
+    <div class="alert alert-warning alert-icon py-2 small" role="alert">
+        <span>You have reached the limit of <?= (int) $maxReserved ?> reserved items. To reserve something else, cancel a reservation in
+            <a href="<?= url('student/reservations') ?>" class="alert-link">My Reservations</a> or collect your items from the lab.</span>
+    </div>
+<?php endif; ?>
+
 <?php /* ===== 2. Search and filters (the drop-downs apply themselves; see app.js) ===== */ ?>
 <form action="<?= url('student/home') ?>" method="GET" class="d-flex flex-wrap gap-2 mb-3" style="max-width: 760px;">
     <input type="search" name="q" class="form-control w-auto flex-grow-1" placeholder="Search by code or name" data-auto-search
@@ -47,9 +55,7 @@
             $free = (int) $i['available_qty'];
             $canTake = min($free, $left);
             // Explain which limit sets the number: the 3-item rule, the free units, or neither
-            if ($reservedNow >= (int) $maxReserved) {
-                $maxText = 'You already have ' . $items_word($reservedNow) . ' reserved, which is the limit.';
-            } elseif ($reservedNow > 0 && $left <= $free) {
+            if ($reservedNow > 0 && $left <= $free) {
                 $maxText = 'You already have ' . $items_word($reservedNow) . ' reserved, so you can reserve ' . $left . ' more.';
             } elseif ($free < (int) $maxReserved) {
                 $maxText = $free === 1 ? 'Only 1 unit of this item is available.' : 'Only ' . $free . ' units of this item are available.';
@@ -66,9 +72,15 @@
                 <td><?= (int) $i['default_loan_days'] ?> <?= (int) $i['default_loan_days'] === 1 ? 'day' : 'days' ?></td>
                 <td class="text-center"><?= (int) $i['available_qty'] ?></td>
                 <td class="text-end">
+                    <?php if ($reservedNow >= (int) $maxReserved): ?>
+                        <span class="d-inline-block" tabindex="0" title="You have reached the limit of <?= (int) $maxReserved ?> reserved items.">
+                            <button type="button" class="btn btn-soft btn-sm px-3" disabled>Reserve</button>
+                        </span>
+                    <?php else: ?>
                     <button type="button" class="btn btn-soft btn-sm px-3" data-bs-toggle="modal" data-bs-target="#reserveModal"
                             data-id="<?= (int) $i['equipment_id'] ?>" data-name="<?= e($i['name'] . ' (' . $i['equipment_code'] . ')') ?>"
                             data-max="<?= $canTake ?>" data-max-text="<?= e($maxText) ?>">Reserve</button>
+                    <?php endif; ?>
                 </td>
             </tr>
         <?php endforeach; ?>

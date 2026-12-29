@@ -45,8 +45,10 @@ class ReservationController extends Controller
             flash('error', 'Your session has expired. Please try again.');
             $this->redirect('staff/reservations');
         }
-        $problem = (new Reservation())->cancel(Reservation::idsFromPost());
-        flash($problem ? 'error' : 'success', $problem ?? 'Reservation cancelled successfully.');
+        $ids = Reservation::idsFromPost();
+        $qty = Reservation::cancelQtyFromPost();                 // units to cancel (all when not sent)
+        $problem = (new Reservation())->cancel($ids, null, $qty);
+        flash($problem ? 'error' : 'success', $problem ?? Reservation::cancelMessage(count($ids), $qty));
         $this->redirect('staff/reservations');
     }
 }

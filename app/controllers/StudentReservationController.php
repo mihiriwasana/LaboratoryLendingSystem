@@ -53,8 +53,10 @@ class StudentReservationController extends Controller
         if (!verify_csrf()) {
             $this->back('student/reservations', 'error', 'Your session has expired. Please try again.');
         }
-        $problem = (new Reservation())->cancel(Reservation::idsFromPost(), (int) $student['id']);
-        $this->back('student/reservations', $problem ? 'error' : 'success', $problem ?? 'Reservation cancelled successfully.');
+        $ids = Reservation::idsFromPost();
+        $qty = Reservation::cancelQtyFromPost();                 // units to cancel (all when not sent)
+        $problem = (new Reservation())->cancel($ids, (int) $student['id'], $qty);
+        $this->back('student/reservations', $problem ? 'error' : 'success', $problem ?? Reservation::cancelMessage(count($ids), $qty));
     }
 
     private function back(string $path, string $type, string $message): void

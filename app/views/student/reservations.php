@@ -42,7 +42,7 @@ $reservedNow = array_sum(array_map(fn($r) => $r['status'] === 'Reserved' ? (int)
                 <td class="text-end">
                     <?php if ($open): ?>
                         <button type="button" class="btn btn-outline-danger btn-sm px-3" data-bs-toggle="modal" data-bs-target="#cancelReservationModal"
-                                data-id="<?= e($r['reservation_ids']) ?>" data-name="<?= e($r['name'] . ' (' . $r['equipment_code'] . ')' . ($qty > 1 ? ' × ' . $qty : '')) ?>">Cancel</button>
+                                data-id="<?= e($r['reservation_ids']) ?>" data-qty="<?= $qty ?>" data-name="<?= e($r['name'] . ' (' . $r['equipment_code'] . ')' . ($qty > 1 ? ' × ' . $qty : '')) ?>">Cancel</button>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -67,7 +67,17 @@ $reservedNow = array_sum(array_map(fn($r) => $r['status'] === 'Reserved' ? (int)
                     <dl class="row modal-details mb-0">
                         <dt class="col-sm-4">Equipment</dt><dd class="col-sm-8" data-fill="name"></dd>
                     </dl>
-                    <p class="mb-0 text-muted">The reserved units will be available to other students.</p>
+                    <?php /* Units to cancel: only shown when the line holds more than 1 unit (app.js starts it at all units) */ ?>
+                    <div class="mt-3" data-show-if-many>
+                        <label for="cancel-qty" class="form-label">Units to cancel</label>
+                        <div class="input-group qty-stepper">
+                            <button type="button" class="btn btn-outline-secondary" data-qty-step="-1" aria-label="One less">&minus;</button>
+                            <input type="number" class="form-control text-center" id="cancel-qty" name="cancel_qty"
+                                   min="1" max="1" step="1" value="1" required data-fill-max="qty" data-fill-start="max">
+                            <button type="button" class="btn btn-outline-secondary" data-qty-step="1" aria-label="One more">+</button>
+                        </div>
+                    </div>
+                    <p class="mb-0 mt-3 text-muted">The cancelled units will be available to other students.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="submit" class="btn btn-danger px-4" data-submit-once>Confirm</button>

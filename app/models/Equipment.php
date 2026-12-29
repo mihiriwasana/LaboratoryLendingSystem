@@ -287,4 +287,12 @@ class Equipment
         $item['available_qty'] = max(0, (int) $stmt->fetchColumn());
         return $item;
     }
+
+    public function markRepaired(int $id): bool
+    {
+        // One damaged unit is repaired: lower the damaged count by 1 (never below 0). false = it had no damaged units.
+        $stmt = $this->db->prepare('UPDATE equipment SET damaged_qty = damaged_qty - 1 WHERE equipment_id = ? AND damaged_qty > 0');
+        $stmt->execute([$id]);
+        return $stmt->rowCount() === 1;
+    }
 }

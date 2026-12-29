@@ -48,6 +48,7 @@ $router->post('staff/borrowers/delete', 'BorrowerController@delete');
 $router->get('staff/equipment',       'EquipmentController@index');
 $router->post('staff/equipment/save', 'EquipmentController@save');
 $router->post('staff/equipment/delete', 'EquipmentController@delete');
+$router->post('staff/equipment/repaired', 'EquipmentController@repaired');   // one damaged unit is fixed
 
 // ===== ISSUE LOAN PAGE (LoanController) - FR09-FR11, UC06 =====
 $router->get('staff/issue-loan',           'LoanController@issueForm');
@@ -64,6 +65,7 @@ $router->post('staff/reservations/cancel', 'ReservationController@cancel');
 $router->get('staff/loan',          'LoanController@details');
 $router->post('staff/loan/return',  'LoanController@processReturn');
 $router->post('staff/loan/renew',   'LoanController@renew');
+$router->post('staff/loan/renew-all', 'LoanController@renewAll');   // renew every renewable unit of one issue
 $router->post('staff/api/loan/return', 'LoanController@apiReturn');   // JSON API: return a loan
 
 // ===== SEND REMINDER pop-up on the dashboard (ReminderController) - UC10, FR19-FR21 =====

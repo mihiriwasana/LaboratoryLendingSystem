@@ -107,6 +107,24 @@ class Reservation
         }
     }
 
+    public static function cancelQtyFromPost(): ?int
+    {
+        // "Units to cancel" from the Cancel pop-up; null = not sent (cancel the whole line)
+        $raw = $_POST['cancel_qty'] ?? '';
+        $n = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $n === false ? null : $n;
+    }
+
+    public static function cancelMessage(int $lineUnits, ?int $qty): string
+    {
+        // Success message: the whole line, or only some of its units
+        if ($qty !== null && $qty < $lineUnits) {
+            $left = $lineUnits - $qty;
+            return $qty . ' unit' . ($qty === 1 ? '' : 's') . ' cancelled. ' . $left . ' unit' . ($left === 1 ? ' is' : 's are') . ' still reserved.';
+        }
+        return 'Reservation cancelled successfully.';
+    }
+
     public static function idsFromPost(): array
     {
         // The Cancel button sends the ids of every unit in a grouped line, e.g. "12,13" (reservation_ids),
@@ -115,9 +133,10 @@ class Reservation
         return array_values(array_unique(array_filter(array_map('intval', explode(',', $raw)), fn($id) => $id > 0)));
     }
 
-    public function cancel(array $reservationIds, ?int $borrowerId = null): ?string
+    public function cancel(array $reservationIds, ?int $borrowerId = null, ?int $limit = null): ?string
     {
         // Cancel one grouped line: every unit in it that is still Reserved (those units are free again straight away).
+        // $limit = cancel only that many units (the most recently reserved ones); null = all of them.
         // A student ($borrowerId given) can cancel only their own; staff (null) can cancel any.
         $ids = array_values(array_filter(array_map('intval', $reservationIds), fn($id) => $id > 0));
         if (!$ids || count($ids) > 50) {
@@ -141,6 +160,10 @@ class Reservation
             $open = array_values(array_map(fn($r) => (int) $r['reservation_id'], array_filter($rows, fn($r) => $r['status'] === 'Reserved')));
             if (!$open) {
                 return $this->stop('This reservation is already ' . strtolower($rows[0]['status']) . '.');
+            }
+            if ($limit !== null && $limit > 0 && $limit < count($open)) {
+                rsort($open);
+                $open = array_slice($open, 0, $limit);
             }
             $in = implode(',', array_fill(0, count($open), '?'));
             $this->db->prepare("UPDATE reservations SET status = 'Cancelled', closed_at = ? WHERE reservation_id IN ($in)")
@@ -186,6 +209,13 @@ class Reservation
                        COUNT(*) AS qty, MIN(r.reserved_at) AS reserved_at, MAX(r.closed_at) AS closed_at,
                        r.borrower_id, r.equipment_id, r.status, r.collect_by";
     const LINE_ORDER = "ORDER BY r.status = 'Reserved' DESC, IF(r.status = 'Reserved', r.collect_by, NULL), MIN(r.reserved_at) DESC";
+    // Staff page: the same order, but each student's reserved lines stay together (the student with the soonest
+    // deadline first), so the view can show them under one student heading with one Issue button.
+    const STAFF_ORDER = "ORDER BY r.status = 'Reserved' DESC,
+                         IF(r.status = 'Reserved', (SELECT MIN(r2.collect_by) FROM reservations r2
+                                                    WHERE r2.borrower_id = r.borrower_id AND r2.status = 'Reserved'), NULL),
+                         IF(r.status = 'Reserved', r.borrower_id, NULL),
+                         IF(r.status = 'Reserved', r.collect_by, NULL), MIN(r.reserved_at) DESC";
 
     public function listForStudent(int $borrowerId): array
     {
@@ -263,7 +293,7 @@ class Reservation
              JOIN equipment e ON e.equipment_id = r.equipment_id
              LEFT JOIN loans l ON l.loan_id = r.loan_id' . $where . '
              GROUP BY ' . self::GROUP_SQL . ', b.full_name, b.student_staff_id, e.equipment_code, e.name
-             ' . self::LINE_ORDER . '
+             ' . self::STAFF_ORDER . '
              LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset
         );
         $stmt->execute($params);

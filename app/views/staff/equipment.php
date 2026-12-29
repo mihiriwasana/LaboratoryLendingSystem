@@ -94,7 +94,13 @@ $err = $form['errors'];
                         <?= $available > 0 ? $available . ' available' : 'Not available' ?>
                     </span>
                     <?php if ($out): ?>
-                        <div class="cell-sub"><?= implode(' &middot; ', $out) ?></div>
+                        <div class="cell-sub"><?= implode(' &middot; ', $out) ?>
+                            <?php /* A damaged unit was fixed: one click puts it back into the free units */ ?>
+                            <?php if ($damaged > 0): ?>
+                                &middot; <button type="button" class="link-inline text-nowrap" data-bs-toggle="modal" data-bs-target="#repairModal"
+                                        data-id="<?= $id ?>" data-name="<?= e($i['name'] . ' (' . $i['equipment_code'] . ')') ?>">Mark repaired</button>
+                            <?php endif; ?>
+                        </div>
                     <?php endif; ?>
                 </td>
                 <td><?= (int) $i['default_loan_days'] ?></td>
@@ -178,6 +184,8 @@ $err = $form['errors'];
             </div>
 
             <div class="modal-body">
+                <?php /* Section 1: what the item is */ ?>
+                <h3 class="form-section-title">Equipment Details</h3>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label for="equipment_code" class="form-label required">Equipment Code</label>
@@ -224,8 +232,12 @@ $err = $form['errors'];
                         </div>
                     </div>
 
-                    <?php /* Units: how many the lab owns, and how many of them are damaged (damaged units are never lent) */ ?>
-                    <div class="col-md-6">
+                </div>
+
+                <?php /* Section 2: units and loan period. Units: how many the lab owns, and how many of them are damaged (damaged units are never lent) */ ?>
+                <h3 class="form-section-title">Units and Loan Period</h3>
+                <div class="row g-3">
+                    <div class="col-md-4">
                         <label for="quantity" class="form-label required">Quantity (units)</label>
                         <input type="number" class="form-control <?= isset($err['quantity']) ? 'is-invalid' : '' ?>"
                                id="quantity" name="quantity" min="1" max="<?= (int) $maxQuantity ?>" step="1" required
@@ -235,7 +247,7 @@ $err = $form['errors'];
                         </div>
                     </div>
 
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label for="damaged_qty" class="form-label">Damaged Units</label>
                         <input type="number" class="form-control <?= isset($err['damaged']) ? 'is-invalid' : '' ?>"
                                id="damaged_qty" name="damaged_qty" min="0" max="<?= (int) $maxQuantity ?>" step="1"
@@ -243,11 +255,10 @@ $err = $form['errors'];
                         <div class="invalid-feedback field-error">
                             <?= e($err['damaged'] ?? 'Enter the damaged units as a whole number (0 or more).') ?>
                         </div>
-                        <div class="form-text">Lower it when a damaged unit is repaired.</div>
                     </div>
 
-                    <div class="col-md-6">
-                        <label for="default_loan_days" class="form-label required">Default Loan Period (days)</label>
+                    <div class="col-md-4">
+                        <label for="default_loan_days" class="form-label required">Loan Period (days)</label>
                         <input type="number" class="form-control <?= isset($err['days']) ? 'is-invalid' : '' ?>"
                                id="default_loan_days" name="default_loan_days" min="1" max="365" step="1" required
                                value="<?= e($form['days']) ?>">
@@ -256,17 +267,25 @@ $err = $form['errors'];
                         </div>
                     </div>
 
-                    <?php /* Units now is read-only and only shown when editing (a new item starts with every undamaged unit available) */ ?>
-                    <div class="col-md-6 <?= $isEdit ? '' : 'd-none' ?>" id="equipment-availability-wrap">
-                        <label for="availability_view" class="form-label">Units Now (set by the system)</label>
-                        <input type="text" class="form-control" id="availability_view" disabled value="<?= e($form['in_use'] ?? '') ?>">
+                    <div class="col-12 mt-2">
+                        <div class="form-text mt-0">Damaged units are not lent. When a unit is fixed, use <strong>Mark repaired</strong> in the list (or lower the damaged number).</div>
                     </div>
+                </div>
 
-                    <?php /* Who registered this item (read-only; only when editing; "Not recorded" for older rows) */ ?>
-                    <div class="col-md-6 <?= $isEdit ? '' : 'd-none' ?>" id="equipment-registered-wrap">
-                        <label for="registered_by" class="form-label">Registered By</label>
-                        <input type="text" class="form-control" id="registered_by" disabled
-                               value="<?= e(($form['registered_by'] ?? '') !== '' ? $form['registered_by'] : 'Not recorded') ?>">
+                <?php /* Section 3 (only when editing): read-only record details. app.js shows or hides this whole block.
+                        Units now: a new item starts with every undamaged unit available. Registered By: "Not recorded" for older rows. */ ?>
+                <div class="<?= $isEdit ? '' : 'd-none' ?>" id="equipment-registered-wrap">
+                    <h3 class="form-section-title">Current Status</h3>
+                    <div class="row g-3">
+                        <div class="col-md-6" id="equipment-availability-wrap">
+                            <label for="availability_view" class="form-label">Units Now (set by the system)</label>
+                            <input type="text" class="form-control" id="availability_view" disabled value="<?= e($form['in_use'] ?? '') ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="registered_by" class="form-label">Registered By</label>
+                            <input type="text" class="form-control" id="registered_by" disabled
+                                   value="<?= e(($form['registered_by'] ?? '') !== '' ? $form['registered_by'] : 'Not recorded') ?>">
+                        </div>
                     </div>
                 </div>
 
@@ -306,6 +325,30 @@ $err = $form['errors'];
                 </div>
                 <div class="modal-footer">
                     <button type="submit" class="btn btn-danger px-4" id="delete-submit">Delete</button>
+                    <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<?php /* ===== 6b. Mark repaired pop-up (app.js fills in the item) ===== */ ?>
+<div class="modal fade js-fill-modal" id="repairModal" tabindex="-1" aria-labelledby="repairModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-uniform">
+            <form action="<?= url('staff/equipment/repaired') ?>" method="POST">
+                <?= csrf_field() ?>
+                <input type="hidden" name="equipment_id" data-fill="id" value="">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="repairModalLabel">Mark as Repaired</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="modal-lead mb-2">Mark one damaged unit of <strong data-fill="name"></strong> as repaired?</p>
+                    <p class="mb-0 text-muted">It will be available to lend again.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-brand px-4" data-submit-once>Confirm</button>
                     <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
                 </div>
             </form>

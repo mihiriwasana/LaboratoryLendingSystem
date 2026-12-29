@@ -224,4 +224,30 @@ class EquipmentController extends Controller
         }
         $this->redirect('staff/equipment');
     }
+
+    /* =====================================================================
+     * MANAGE EQUIPMENT PAGE - mark one damaged unit as repaired
+     * ===================================================================== */
+
+    public function repaired(): void
+    {
+        // One damaged unit is fixed: it goes back into the free units (the same as lowering Damaged Units by 1 in Edit)
+        $this->requireRole(User::ROLE_STAFF);
+        if (!verify_csrf()) {
+            flash('error', 'Your session has expired. Please try again.');
+            $this->redirect('staff/equipment');
+        }
+
+        $model = new Equipment();
+        $item  = $model->findById((int) ($_POST['equipment_id'] ?? 0));
+
+        if (!$item) {
+            flash('error', 'That equipment item could not be found.');
+        } elseif (!$model->markRepaired((int) $item['equipment_id'])) {
+            flash('error', 'This item has no damaged units.');
+        } else {
+            flash('success', '1 unit of ' . $item['name'] . ' was marked as repaired and can be lent again.');
+        }
+        $this->redirect('staff/equipment');
+    }
 }

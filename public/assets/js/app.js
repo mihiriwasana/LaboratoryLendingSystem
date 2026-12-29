@@ -447,9 +447,26 @@ if (statusModal) {
             }, 0);
         };
         const tooMany = function () {
-            equipmentError.textContent = 'You can issue at most ' + maxItems + ' items at a time.';
+            equipmentError.textContent = 'You can issue at most ' + maxItems + ' units at a time.';
             equipmentError.classList.add('d-block');
         };
+        const unitCount = document.getElementById('unit-count');
+        function syncLimit() {
+            // After any Qty change, add or remove: show "(N of 5 units)" by the heading, and grey out every + button
+            // once the total reaches the limit (each + also stops at its own item's free units)
+            const total = totalUnits();
+            if (unitCount) {
+                unitCount.textContent = '(' + total + ' of ' + maxItems + ' units)';
+                unitCount.classList.toggle('is-full', total >= maxItems);
+            }
+            itemList.querySelectorAll('.qty-stepper').forEach(function (group) {
+                const box = group.querySelector('input');
+                const n = parseInt(box.value, 10) || 1, max = parseInt(box.max, 10) || 1;
+                group.querySelector('[data-qty-step="1"]').disabled = n >= max || total >= maxItems;
+            });
+            if (total > maxItems) tooMany();
+            else if (equipmentError.textContent.indexOf('units at a time') !== -1) equipmentError.classList.remove('d-block');
+        }
 
         function addItem(it, due, qty) {
             // Add one equipment row (a quantity box, a due date box, a remove button) - at most maxItems units in total
@@ -469,8 +486,11 @@ if (statusModal) {
                 '<td class="fw-semibold item-name"></td>' +
                 '<td class="item-code"></td>' +
                 '<td class="item-category"></td>' +
-                '<td><input type="number" class="form-control item-qty" name="qty[]" min="1" step="1" required aria-label="Quantity">' +
-                    '<div class="cell-sub item-max"></div></td>' +
+                '<td><div class="qty-cell"><div class="input-group input-group-sm qty-stepper">' +
+                        '<button type="button" class="btn btn-outline-secondary" data-qty-step="-1" aria-label="One less">&minus;</button>' +
+                        '<input type="number" class="form-control text-center item-qty" name="qty[]" min="1" step="1" required aria-label="Quantity">' +
+                        '<button type="button" class="btn btn-outline-secondary" data-qty-step="1" aria-label="One more">+</button>' +
+                    '</div><div class="cell-sub item-max"></div></div></td>' +
                 '<td class="item-issued"></td>' +
                 '<td><div class="item-date"><input type="date" class="form-control" name="due_date[]" required></div>' +
                     '<input type="hidden" name="equipment_id[]"></td>' +
@@ -483,12 +503,14 @@ if (statusModal) {
             const qtyBox = row.querySelector('input[name="qty[]"]');
             qtyBox.max   = it.max;
             qtyBox.value = qty;
-            row.querySelector('.item-max').textContent = 'Up to ' + it.max;      // how many units can be issued to this borrower
-            qtyBox.addEventListener('input', function () {
-                // Keep the total within the limit for one issue
-                equipmentError.classList.toggle('d-block', totalUnits() > maxItems);
-                if (totalUnits() > maxItems) tooMany();
-            });
+            // The + button greys out at the limit, so the limit is only a hover tip on the Qty box
+            // (on the box, not the button: a greyed-out button shows no tip). A reserved item also says how many were reserved.
+            row.querySelector('.qty-stepper').title = 'Up to ' + it.max + (it.max === 1 ? ' unit' : ' units') + ' can be issued';
+            const maxNote = row.querySelector('.item-max');
+            if (it.reserved > 0) maxNote.textContent = it.reserved + ' reserved';
+            else maxNote.remove();
+            bindStepper(row.querySelector('.qty-stepper'));                    // the - / + buttons (same as the Reserve pop-up)
+            qtyBox.addEventListener('input', syncLimit);                       // keep the total within the limit for one issue
             row.title = 'Default: ' + it.days + ' day' + (it.days === 1 ? '' : 's') + ' · Maximum: ' + fmtDate(latest);   // hover hint: default and latest due date
             itemList.append(row);
 
@@ -502,8 +524,10 @@ if (statusModal) {
                 row.remove();                                                  // X: take this item off the list
                 equipmentError.classList.remove('d-block');
                 refreshCount();
+                syncLimit();
             });
             refreshCount();
+            syncLimit();
         }
 
         // --- Equipment search: filter the Available items by name or code as the staff member types ---
@@ -568,7 +592,7 @@ if (statusModal) {
                         : 'Enter a quantity of 1 or more for ' + row.dataset.name + '.';
                 }
             });
-            if (!qtyProblem && totalUnits() > maxItems) qtyProblem = 'You can issue at most ' + maxItems + ' items at a time.';
+            if (!qtyProblem && totalUnits() > maxItems) qtyProblem = 'You can issue at most ' + maxItems + ' units at a time.';
             if (qtyProblem) {
                 equipmentError.textContent = qtyProblem;
                 equipmentError.classList.add('d-block');
@@ -613,6 +637,11 @@ if (statusModal) {
             if (!t) return;
             document.getElementById('return-loan-id').value = t.dataset.loanId;
             document.getElementById('return-label').textContent = t.dataset.label;
+            // Return All: one return date and condition for every item still out (the server works out which loans)
+            const all = t.dataset.returnAll === '1';
+            document.getElementById('return-all').value = all ? '1' : '0';
+            document.getElementById('return-all-note').hidden = !all;
+            document.getElementById('returnModalLabel').textContent = all ? 'Return All Equipment' : 'Return Equipment';
             dateBox.min   = t.dataset.issueDate;
             dateBox.value = returnForm.dataset.today;
             if (dateBox.syncDisplay) dateBox.syncDisplay();
@@ -620,7 +649,7 @@ if (statusModal) {
             returnForm.classList.remove('was-validated');
             const submit = document.getElementById('return-submit');
             submit.disabled = false;
-            submit.textContent = 'Return Equipment';
+            submit.textContent = all ? 'Return All' : 'Return Equipment';
         });
         returnModalEl.addEventListener('shown.bs.modal', function () {
             window.dispatchEvent(new Event('resize'));            // the date box is placed now that the pop-up is visible
@@ -659,6 +688,15 @@ if (statusModal) {
             submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Please wait...';
         });
     }
+
+    // Forms marked js-once (e.g. Renew All): stop a double click from sending the form twice
+    document.querySelectorAll('form.js-once').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            const submit = form.querySelector('[type="submit"]');
+            submit.disabled = true;
+            submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Please wait...';
+        });
+    });
 
     // ===== SECTION 7: SEND REMINDER POP-UP (staff dashboard) =====
     const reminderModal = document.getElementById('reminderModal');
@@ -804,17 +842,20 @@ if (statusModal) {
             group.querySelector('[data-qty-step="1"]').disabled  = n >= max;
         });
     }
-    document.querySelectorAll(".qty-stepper").forEach(function (group) {
+    function bindStepper(group) {
+        // Wire one - / + group (also used by the rows added on the Issue Equipment page)
         const box = group.querySelector("input");
         group.querySelectorAll("[data-qty-step]").forEach(function (btn) {
             btn.addEventListener("click", function () {
                 const min = parseInt(box.min, 10) || 1, max = parseInt(box.max, 10) || 1;
                 box.value = Math.min(max, Math.max(min, (parseInt(box.value, 10) || 1) + parseInt(btn.dataset.qtyStep, 10)));
-                updateSteppers(group.parentNode);
+                box.dispatchEvent(new Event("input", { bubbles: true }));     // the same checks as typing a number
             });
         });
         box.addEventListener("input", function () { updateSteppers(group.parentNode); });
-    });
+        updateSteppers(group.parentNode);
+    }
+    document.querySelectorAll(".qty-stepper").forEach(bindStepper);
 
     document.querySelectorAll(".js-fill-modal").forEach(function (modal) {
         modal.addEventListener("show.bs.modal", function (event) {
@@ -826,8 +867,12 @@ if (statusModal) {
             // Number boxes with a limit from the clicked button (e.g. Reserve quantity: 1 up to the units the student can take)
             modal.querySelectorAll("[data-fill-max]").forEach(function (el) {
                 el.max   = t.dataset[el.dataset.fillMax] || "1";
-                el.value = "1";
+                el.value = el.dataset.fillStart === "max" ? el.max : "1";      // Cancel starts at all units, Reserve at 1
                 updateSteppers(modal);
+            });
+            // Parts that only matter when the line holds more than 1 unit (e.g. "Units to cancel")
+            modal.querySelectorAll("[data-show-if-many]").forEach(function (el) {
+                el.hidden = (parseInt(t.dataset.qty, 10) || 1) <= 1;
             });
             modal.querySelectorAll("[data-submit-once]").forEach(function (b) { b.disabled = false; });
         });

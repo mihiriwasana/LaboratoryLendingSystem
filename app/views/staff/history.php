@@ -6,7 +6,7 @@
  *   1. Heading + borrower search (side by side)
  *   2. Borrower summary card with Current / Overdue / Returned counts (or "no borrower found" / pick one of several matches)
  *   3. Filter buttons (All / Current / Overdue / Returned / Renewed)
- *   4. Loan history table (click a row for the loan details)
+ *   4. Loan history table: matching units grouped into one row with a Qty (click a row for the loan details)
  */
 ?>
 <?php
@@ -64,19 +64,31 @@ $searchForm = function (string $class, string $style) use ($q): string {
         <?php endforeach; ?>
     </div>
 
-    <?php /* ===== 4. Loan history table (date and time on one line) ===== */ ?>
+    <?php /* ===== 4. Loan history table (date and time on one line) =====
+       Each unit is its own loan, so units that match on everything (same issue, item, due date, return date,
+       status and renewals) are shown as one row with a Qty. If one unit is later returned or renewed on its own,
+       it gets its own row again. */
+    $lines = [];
+    foreach ($rows as $r) {
+        $key = implode('|', [$r['batch_id'] ?: 'L' . $r['loan_id'], $r['equipment_id'], $r['due_date'], $r['return_date'], $r['status'], $r['renewal_count']]);
+        if (!isset($lines[$key])) {
+            $lines[$key] = $r + ['qty' => 0];
+        }
+        $lines[$key]['qty']++;
+    }
+    ?>
     <div class="table-card mb-4">
         <table class="table table-hover align-middle mb-0">
             <thead>
-                <tr><th>Equipment</th><th>Issued On</th><th>Due On</th><th>Returned On</th><th>Status</th><th>Renewals</th><th></th></tr>
+                <tr><th>Equipment</th><th class="text-center">Qty</th><th>Issued On</th><th>Due On</th><th>Returned On</th><th>Status</th><th>Renewals</th><th></th></tr>
             </thead>
             <tbody>
-            <?php if (!$rows): ?>
-                <tr><td colspan="7" class="text-center text-muted py-4">
+            <?php if (!$lines): ?>
+                <tr><td colspan="8" class="text-center text-muted py-4">
                     <?= $filter === 'all' ? 'This borrower has no loan history.' : 'No loans match this filter.' ?>
                 </td></tr>
             <?php endif; ?>
-            <?php foreach ($rows as $r): ?>
+            <?php foreach ($lines as $r): ?>
                 <?php
                 $pill = ['Overdue' => 'pill-overdue', 'Active' => 'pill-onloan', 'Returned' => 'pill-returned'][$r['status']] ?? 'pill-onloan';
                 ?>
@@ -85,6 +97,7 @@ $searchForm = function (string $class, string $style) use ($q): string {
                         <div class="fw-semibold"><?= e($r['equipment_name']) ?></div>
                         <div class="cell-sub"><?= e($r['equipment_code']) ?></div>
                     </td>
+                    <td class="text-center"><?= (int) $r['qty'] ?></td>
                     <td><?= e(fmt_date_time($r['issue_date'])) ?></td>
                     <td><?= e(fmt_due($r['due_date'], $r['issue_date'])) ?></td>
                     <td><?= $r['return_date'] ? e(fmt_date_time($r['return_date'])) : '&mdash;' ?></td>

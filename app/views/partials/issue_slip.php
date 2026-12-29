@@ -5,7 +5,8 @@
  * so both always show exactly the same thing. Inline styles only, so it also looks right inside an email.
  *
  * Needs: $slip - array from LoanController::slipData():
- *        issue_ref ("Issue-004"), borrower_name, student_staff_id, issued_by_name, issued_at (text), items (loan rows)
+ *        issue_ref ("Issue-004"), borrower_name, student_staff_id, issued_by_name, issued_at (text),
+ *        lines (one per item and due date, with qty and loan_refs), total_units
  */
 $td = 'padding:8px 10px;border-bottom:1px solid #e1e7e7;font-size:14px;color:#1f2d2e;';
 $th = 'padding:8px 10px;background:#eef1ef;text-align:left;font-size:13px;color:#1f2d2e;';
@@ -41,21 +42,30 @@ $th = 'padding:8px 10px;background:#eef1ef;text-align:left;font-size:13px;color:
                 <th style="<?= $th ?>">#</th>
                 <th style="<?= $th ?>">Equipment</th>
                 <th style="<?= $th ?>">Code</th>
+                <th style="<?= $th ?>text-align:center;">Qty</th>
                 <th style="<?= $th ?>">Loan No</th>
                 <th style="<?= $th ?>">Due Date</th>
             </tr>
         </thead>
         <tbody>
-        <?php foreach ($slip['items'] as $n => $it): ?>
+        <?php foreach ($slip['lines'] as $n => $it): ?>
             <tr>
                 <td style="<?= $td ?>"><?= $n + 1 ?></td>
                 <td style="<?= $td ?>font-weight:bold;"><?= e($it['equipment_name']) ?></td>
-                <td style="<?= $td ?>"><?= e($it['equipment_code']) ?></td>
-                <td style="<?= $td ?>"><?= e(loan_ref((int) $it['loan_id'])) ?></td>
-                <td style="<?= $td ?>"><?= e(fmt_due($it['due_date'], $it['issue_date'])) ?></td>
+                <td style="<?= $td ?>white-space:nowrap;"><?= e($it['equipment_code']) ?></td>
+                <td style="<?= $td ?>text-align:center;font-weight:bold;"><?= (int) $it['qty'] ?></td>
+                <td style="<?= $td ?>"><?= implode(', ', array_map(fn($r) => '<span style="white-space:nowrap;">' . e($r) . '</span>', $it['loan_refs'])) ?></td>
+                <td style="<?= $td ?>white-space:nowrap;"><?= e(fmt_due($it['due_date'], $it['issue_date'])) ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3" style="padding:8px 10px;font-size:14px;font-weight:bold;text-align:right;">Total</td>
+                <td style="padding:8px 10px;font-size:14px;font-weight:bold;text-align:center;"><?= (int) $slip['total_units'] ?></td>
+                <td colspan="2" style="padding:8px 10px;font-size:14px;color:#4a5557;"><?= (int) $slip['total_units'] === 1 ? 'unit' : 'units' ?></td>
+            </tr>
+        </tfoot>
     </table>
 
     <p style="font-size:13px;color:#4a5557;margin:0 0 4px;">Please return each item to the laboratory on or before its due date.</p>

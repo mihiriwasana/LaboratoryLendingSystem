@@ -137,7 +137,7 @@ public function countByStatus(string $status): int
             return 'Issue failed. Please select the equipment to issue.';
         }
         if ($units > self::MAX_ITEMS_PER_ISSUE) {
-            return 'Issue failed. You can issue at most ' . self::MAX_ITEMS_PER_ISSUE . ' items at a time.';
+            return 'Issue failed. You can issue at most ' . self::MAX_ITEMS_PER_ISSUE . ' units at a time.';
         }
 
         $this->db->beginTransaction();
@@ -385,38 +385,52 @@ public function countByStatus(string $status): int
 
     public function processReturn(int $loanId, string $returnDate, string $condition): ?string
     {
-        // FR12/FR13/NFR09: close the loan AND make the equipment Available again as ONE transaction.
-        // Returns null when saved, or a plain-language error message.
+        // Return one item (the Return button on one row)
+        return $this->processReturnMany([$loanId], $returnDate, $condition);
+    }
+
+    public function processReturnMany(array $loanIds, string $returnDate, string $condition): ?string
+    {
+        // FR12/FR13/NFR09: close the loans (one item, or several items of the same issue) as ONE transaction:
+        // either every item is returned, or none is. Returns null when saved, or a plain-language error message.
+        $loanIds = array_values(array_unique(array_filter(array_map('intval', $loanIds))));
+        if (!$loanIds) {
+            return 'This loan could not be found.';
+        }
         $this->db->beginTransaction();
         try {
-            // Lock the loan row so it cannot be returned twice at the same moment
-            $stmt = $this->db->prepare('SELECT equipment_id, issue_date, status FROM loans WHERE loan_id = ? FOR UPDATE');
-            $stmt->execute([$loanId]);
-            $loan = $stmt->fetch();
+            $lock   = $this->db->prepare('SELECT equipment_id, issue_date, status FROM loans WHERE loan_id = ? FOR UPDATE');
+            $close  = $this->db->prepare("UPDATE loans SET status = 'Returned', return_date = ?, return_condition = ? WHERE loan_id = ?");
+            $damage = $this->db->prepare('UPDATE equipment SET damaged_qty = LEAST(quantity, damaged_qty + 1) WHERE equipment_id = ?');
+            $when   = $returnDate . ' ' . date('H:i:s');
 
-            if (!$loan) {
-                $this->db->rollBack();
-                return 'This loan could not be found.';
-            }
-            if ($loan['status'] === 'Returned') {
-                $this->db->rollBack();
-                return 'Return failed. This equipment has already been returned.';            // UC07 2a
-            }
-            if ($returnDate < substr($loan['issue_date'], 0, 10)) {
-                $this->db->rollBack();
-                return 'Return failed. Return date cannot be earlier than the issue date.';   // UC07 3a
-            }
+            foreach ($loanIds as $loanId) {
+                // Lock the loan row so it cannot be returned twice at the same moment
+                $lock->execute([$loanId]);
+                $loan = $lock->fetch();
+                if (!$loan) {
+                    $this->db->rollBack();
+                    return 'This loan could not be found.';
+                }
+                if ($loan['status'] === 'Returned') {
+                    $this->db->rollBack();
+                    return count($loanIds) === 1
+                        ? 'Return failed. This equipment has already been returned.'             // UC07 2a
+                        : 'Return failed. One of these items has already been returned. Please refresh the page.';
+                }
+                if ($returnDate < substr($loan['issue_date'], 0, 10)) {
+                    $this->db->rollBack();
+                    return 'Return failed. Return date cannot be earlier than the issue date.';   // UC07 3a
+                }
 
-            // FR13: loan becomes Returned, with the return date and the condition it came back in
-            $stmt = $this->db->prepare("UPDATE loans SET status = 'Returned', return_date = ?, return_condition = ? WHERE loan_id = ?");
-            $stmt->execute([$returnDate . ' ' . date('H:i:s'), $condition, $loanId]);
+                // FR13: loan becomes Returned, with the return date and the condition it came back in
+                $close->execute([$when, $condition, $loanId]);
 
-            // FR08/FR13 + UC07 4a: closing the loan frees the unit by itself (availability is worked out from open loans).
-            // A unit that comes back Damaged is added to the item's damaged count, so it is not lent again until repaired.
-            // The loan keeps the returned condition, so the history shows who returned it in which state.
-            if ($condition === 'Damaged') {
-                $this->db->prepare('UPDATE equipment SET damaged_qty = LEAST(quantity, damaged_qty + 1) WHERE equipment_id = ?')
-                         ->execute([$loan['equipment_id']]);
+                // FR08/FR13 + UC07 4a: closing the loan frees the unit by itself (availability is worked out from open loans).
+                // A unit that comes back Damaged is added to the item's damaged count, so it is not lent again until repaired.
+                if ($condition === 'Damaged') {
+                    $damage->execute([$loan['equipment_id']]);
+                }
             }
 
             $this->db->commit();
@@ -491,7 +505,7 @@ public function countByStatus(string $status): int
         ][$filter] ?? '';                                        // only these fixed conditions can be added to the SQL
 
         $stmt = $this->db->prepare(
-            "SELECT l.loan_id, l.issue_date, l.due_date, l.return_date, l.status, l.renewal_count,
+            "SELECT l.loan_id, l.batch_id, l.equipment_id, l.issue_date, l.due_date, l.return_date, l.status, l.renewal_count,
                     e.name AS equipment_name, e.equipment_code
              FROM loans l
              JOIN equipment e ON e.equipment_id = l.equipment_id

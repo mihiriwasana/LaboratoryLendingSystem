@@ -12,6 +12,8 @@
 $first  = $items[0];                                   // the common details are the same for every item of the issue
 $count  = count($items);
 $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int) $loan['loan_id']);
+$open   = array_values(array_filter($items, fn($it) => $it['status'] !== 'Returned'));   // items still out (for Return All)
+$renewable = array_values(array_filter($open, fn($it) => !$it['renew_block']));        // items that can be renewed now (for Renew All)
 ?>
 <?php /* ===== 1. Heading + alert messages ===== */ ?>
 <h1 class="page-title">Equipment Loan Details: <?= e($title) ?></h1>
@@ -25,6 +27,9 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
 <?php if ($success): ?>
     <div class="alert alert-success alert-icon alert-dismissible fade show py-2 small mt-3" data-auto-dismiss="8000" role="alert">
         <span><?= e($success) ?></span>
+        <?php if (!empty($slipBatch)): /* just issued: the Success pop-up gets a Print Slip button */ ?>
+            <a href="<?= url('staff/issue-slip?batch=' . (int) $slipBatch) ?>" target="_blank" rel="noopener">Print Slip</a>
+        <?php endif; ?>
         <button type="button" class="btn-close small" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 <?php endif; ?>
@@ -39,12 +44,35 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
         <div class="col-6 col-md-3"><div class="detail-label">Issue Date</div>
             <div class="fw-semibold"><?= e(fmt_date_time($first['issue_date'])) ?></div></div>
         <div class="col-6 col-md-3"><div class="detail-label">No of Equipment</div>
-            <div class="fw-semibold"><?= $count ?></div></div>
+            <?php /* One loan row per unit, so count the different items too: "3 units (2 items)", or just "1 unit" */
+                  $kinds = count(array_unique(array_column($items, 'equipment_id'))); ?>
+            <div class="fw-semibold"><?= $count ?> <?= $count === 1 ? 'unit' : 'units' ?><?= $count > 1 ? ' (' . $kinds . ($kinds === 1 ? ' item' : ' items') . ')' : '' ?></div></div>
     </div>
 </div>
 
 <?php /* ===== 3. Equipment table: Return / Renew for each item ===== */ ?>
-<h2 class="section-title">Equipment Details</h2>
+<div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+    <h2 class="section-title mb-0">Equipment Details</h2>
+    <?php /* Return All: shown when two or more items are still out; opens the same Return pop-up for all of them */ ?>
+    <?php if (count($open) >= 2): ?>
+    <div class="d-flex gap-2">
+        <?php /* Renew All: on when two or more items can be renewed; otherwise off, and the hover text says why */ ?>
+        <?php if (count($renewable) >= 2): ?>
+            <button type="button" class="btn btn-sm btn-brand px-3" data-bs-toggle="modal" data-bs-target="#renewAllModal">Renew All (<?= count($renewable) ?>)</button>
+        <?php else: ?>
+            <span class="d-inline-block" tabindex="0"
+                  title="<?= e(count($renewable) === 1 ? 'Only one item can be renewed now. Use the Renew button on its row.' : 'None of these items can be renewed now (overdue or renewal limit reached).') ?>">
+                <button type="button" class="btn btn-sm btn-outline-secondary px-3" disabled>Renew All</button>
+            </span>
+        <?php endif; ?>
+        <button type="button" class="btn btn-sm btn-brand px-3" data-bs-toggle="modal" data-bs-target="#returnModal"
+                data-return-all="1" data-loan-id="<?= (int) $loan['loan_id'] ?>"
+                data-label="<?= e('Return all ' . count($open) . ' items that are still on loan?') ?>"
+                data-issue-date="<?= e(substr($first['issue_date'], 0, 10)) ?>"
+                data-condition="Good">Return All (<?= count($open) ?>)</button>
+    </div>
+    <?php endif; ?>
+</div>
 <div class="table-card mb-4">
     <table class="table align-middle mb-0">
         <thead>
@@ -142,6 +170,7 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
         <form class="modal-content modal-uniform" action="<?= url('staff/loan/return') ?>" method="POST" novalidate data-today="<?= e($today) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="loan_id" id="return-loan-id">
+            <input type="hidden" name="return_all" id="return-all" value="0">
             <div class="modal-header">
                 <h2 class="modal-title h5" id="returnModalLabel">Return Equipment</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -164,6 +193,8 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
                         <div class="invalid-feedback field-error">Please select the returned condition.</div>
                     </div>
                 </div>
+                <?php /* Shown only for Return All */ ?>
+                <div class="form-text mt-2" id="return-all-note" hidden>Every item gets this condition. If an item came back damaged, close this and return that item on its own first.</div>
             </div>
             <div class="modal-footer">
                 <button type="submit" class="btn btn-brand px-4" id="return-submit">Return Equipment</button>
@@ -194,3 +225,81 @@ $title  = $loan['batch_id'] ? batch_ref((int) $loan['batch_id']) : loan_ref((int
         </form>
     </div>
 </div>
+
+<?php /* ===== 5c. Renew All pop-up: a small table of what will be renewed - units of the same item with the same dates are
+        one line ("Biker 500 ml x 2") - with the current and the new due date (each item keeps its own loan period),
+        then the items that will be skipped and why. Only built when Renew All is on. ===== */ ?>
+<?php if (count($open) >= 2 && count($renewable) >= 2): ?>
+<?php
+$groupLines = function (array $list): array {
+    // One line per item + due date (+ new due date), with how many units and their loan numbers
+    $lines = [];
+    foreach ($list as $it) {
+        $key = $it['equipment_id'] . '|' . $it['due_date'] . '|' . ($it['renew_block'] ?: $it['next_due']);
+        $lines[$key] ??= $it + ['qty' => 0, 'refs' => []];
+        $lines[$key]['qty']++;
+        $lines[$key]['refs'][] = loan_ref((int) $it['loan_id']);
+    }
+    return array_values($lines);
+};
+$dueCell = function (string $due, string $issued): string {
+    // "3 Jan 2027" in bold with the time underneath in small grey text
+    $text = fmt_due($due, $issued);
+    $cut  = strrpos($text, ', ');
+    return $cut === false ? '<strong>' . e($text) . '</strong>'
+        : '<strong>' . e(substr($text, 0, $cut)) . '</strong><div class="cell-sub">' . e(substr($text, $cut + 2)) . '</div>';
+};
+$renewLines = $groupLines($renewable);
+$skipLines  = $groupLines(array_values(array_filter($open, fn($it) => $it['renew_block'])));
+$kindsNow   = count(array_unique(array_column($renewable, 'equipment_id')));
+?>
+<div class="modal fade" id="renewAllModal" tabindex="-1" aria-labelledby="renewAllModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <form class="modal-content modal-uniform js-once" action="<?= url('staff/loan/renew-all') ?>" method="POST">
+            <?= csrf_field() ?>
+            <input type="hidden" name="loan_id" value="<?= (int) $loan['loan_id'] ?>">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="renewAllModalLabel">Renew All Equipment</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-lead mb-3">Renew these <?= count($renewable) ?> units (<?= $kindsNow ?> <?= $kindsNow === 1 ? 'item' : 'items' ?>)? Each item gets its own loan period added to its due date.</p>
+                <div class="table-card renew-all-table">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr><th>Equipment</th><th class="text-center">Qty</th><th>Due Date</th><th>New Due Date</th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($renewLines as $ln): ?>
+                            <tr>
+                                <td><div class="fw-semibold"><?= e($ln['equipment_name']) ?></div>
+                                    <div class="cell-sub"><?= e(implode(', ', $ln['refs'])) ?></div></td>
+                                <td class="text-center fw-semibold"><?= (int) $ln['qty'] ?></td>
+                                <td class="text-muted"><?= $dueCell($ln['due_date'], $ln['issue_date']) ?></td>
+                                <td class="renew-all-new"><?= $dueCell($ln['next_due'], $ln['issue_date']) ?>
+                                    <div class="cell-sub">+<?= (int) $ln['default_loan_days'] ?> day<?= (int) $ln['default_loan_days'] === 1 ? '' : 's' ?></div></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <?php if ($skipLines): ?>
+                    <div class="alert alert-warning alert-icon py-2 small mt-3 mb-0" role="alert">
+                        <span><strong>Not renewed:</strong>
+                            <?php foreach ($skipLines as $i => $ln): ?>
+                                <?= $i ? ' &middot; ' : '' ?><?= e($ln['equipment_name']) ?><?= $ln['qty'] > 1 ? ' &times; ' . (int) $ln['qty'] : '' ?>
+                                (<?= e(implode(', ', $ln['refs'])) ?>) &ndash; <?= e(rtrim($ln['renew_block'], '.')) ?>
+                            <?php endforeach; ?>
+                        </span>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-brand px-4">Renew All (<?= count($renewable) ?>)</button>
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
