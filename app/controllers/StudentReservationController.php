@@ -35,11 +35,34 @@ class StudentReservationController extends Controller
     {
         // My Reservations: reserved ones (with Cancel) and past ones
         $student = $this->requireStudent();
+
+        // Filters: status (blank = all) and Reserved On From / To. A wrong value is ignored; a future date is not allowed.
+        $statuses = ['Reserved', 'Collected', 'Cancelled', 'Expired'];
+        $status   = in_array($_GET['status'] ?? '', $statuses, true) ? $_GET['status'] : '';
+        $today    = date('Y-m-d');
+        $date     = function (string $key) use ($today): string {
+            $v = trim($_GET[$key] ?? '');
+            $d = DateTime::createFromFormat('Y-m-d', $v);
+            return ($d && $d->format('Y-m-d') === $v && $v <= $today) ? $v : '';
+        };
+        $from = $date('from');
+        $to   = $date('to');
+        if ($from !== '' && $to !== '' && $to < $from) {
+            [$from, $to] = [$to, $from];                         // dates typed the wrong way round: swap them
+        }
+
+        $model = new Reservation();
         $this->view('student/reservations', [
             'title'        => 'My Reservations',
             'active'       => 'reservations',
             'student'      => $student,
-            'reservations' => (new Reservation())->listForStudent((int) $student['id']),
+            'reservations' => $model->listForStudent((int) $student['id'], $status, $from, $to),
+            'reservedNow'  => $model->reservedCountForStudent((int) $student['id']),
+            'statuses'     => $statuses,
+            'status'       => $status,
+            'from'         => $from,
+            'to'           => $to,
+            'today'        => $today,
             'maxReserved'  => Reservation::MAX_PER_STUDENT,
             'error'        => flash('error'),
             'success'      => flash('success'),

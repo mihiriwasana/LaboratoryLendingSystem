@@ -1,10 +1,12 @@
 <?php
 /**
  * MY RESERVATIONS page (StudentReservationController::index), inside layouts/student.php.
- * Sections: 1. heading and alerts  2. reservations table (Cancel for reserved ones)  3. Cancel pop-up
+ * Sections: 1. heading and alerts  2. filters (status, Reserved On From / To)  3. reservations table  4. Cancel pop-up
  */
-// Each line can hold several units (qty), so the units still reserved are added up
-$reservedNow = array_sum(array_map(fn($r) => $r['status'] === 'Reserved' ? (int) $r['qty'] : 0, $reservations));
+// The Action column is only needed when a line can still be cancelled
+$hasAction = (bool) array_filter($reservations, fn($r) => $r['status'] === 'Reserved');
+$filtered  = $status !== '' || $from !== '' || $to !== '';
+$cols      = $hasAction ? 6 : 5;
 ?>
 <?php /* ===== 1. Heading and alert messages ===== */ ?>
 <h1 class="page-title">My Reservations</h1>
@@ -17,16 +19,46 @@ $reservedNow = array_sum(array_map(fn($r) => $r['status'] === 'Reserved' ? (int)
     </div>
 <?php endforeach; ?>
 
-<?php /* ===== 2. Reservations: reserved ones first ===== */ ?>
+<?php /* ===== 2. Filters: each one applies itself when changed (app.js) ===== */ ?>
+<form action="<?= url('student/reservations') ?>" method="GET" class="row g-3 align-items-end mb-3 res-filters">
+    <div class="col-sm-4 col-lg-3">
+        <label for="res-status" class="form-label">Status</label>
+        <select name="status" id="res-status" class="form-select" data-auto-submit>
+            <option value="">All statuses</option>
+            <?php foreach ($statuses as $s): ?>
+                <option value="<?= e($s) ?>" <?= $status === $s ? 'selected' : '' ?>><?= e($s) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="col-sm-4 col-lg-3">
+        <label for="res-from" class="form-label">Reserved From</label>
+        <input type="date" name="from" id="res-from" class="form-control" value="<?= e($from) ?>"
+               max="<?= e($to ?: $today) ?>" data-auto-submit>
+    </div>
+    <div class="col-sm-4 col-lg-3">
+        <label for="res-to" class="form-label">Reserved To</label>
+        <input type="date" name="to" id="res-to" class="form-control" value="<?= e($to) ?>"
+               min="<?= e($from) ?>" max="<?= e($today) ?>" data-auto-submit>
+    </div>
+    <?php if ($filtered): ?>
+        <div class="col-auto"><a href="<?= url('student/reservations') ?>" class="btn btn-outline-secondary">Clear</a></div>
+    <?php endif; ?>
+</form>
+
+<?php /* ===== 3. Reservations: reserved ones first ===== */ ?>
 <div class="table-card mb-4">
     <table class="table align-middle mb-0">
         <thead>
-            <tr><th>Equipment</th><th class="text-center">Qty</th><th>Reserved On</th><th>Collect By</th><th>Status</th><th class="text-end">Action</th></tr>
+            <tr><th>Equipment</th><th class="text-center">Qty</th><th>Reserved On</th><th>Collect By</th><th>Status</th><?php if ($hasAction): ?><th class="text-end">Action</th><?php endif; ?></tr>
         </thead>
         <tbody>
         <?php if (!$reservations): ?>
-            <tr><td colspan="6" class="text-center text-muted py-4">
-                You have no reservations yet. <a href="<?= url('student/home') ?>">Find equipment to reserve</a>.
+            <tr><td colspan="<?= $cols ?>" class="text-center text-muted py-4">
+                <?php if ($filtered): ?>
+                    No reservations match these filters. <a href="<?= url('student/reservations') ?>">Show all</a>.
+                <?php else: ?>
+                    You have no reservations yet. <a href="<?= url('student/home') ?>">Find equipment to reserve</a>.
+                <?php endif; ?>
             </td></tr>
         <?php endif; ?>
         <?php foreach ($reservations as $r): $open = $r['status'] === 'Reserved'; $qty = (int) $r['qty']; ?>
@@ -39,19 +71,19 @@ $reservedNow = array_sum(array_map(fn($r) => $r['status'] === 'Reserved' ? (int)
                 <td><?= e(fmt_datetime($r['reserved_at'])) ?></td>
                 <td class="<?= $open ? '' : 'text-muted' ?>"><?= e(fmt_collect_by($r['collect_by'])) ?></td>
                 <td><span class="status-pill pill-res-<?= strtolower(e($r['status'])) ?>"><?= e($r['status']) ?></span></td>
-                <td class="text-end">
+                <?php if ($hasAction): ?><td class="text-end">
                     <?php if ($open): ?>
                         <button type="button" class="btn btn-outline-danger btn-sm px-3" data-bs-toggle="modal" data-bs-target="#cancelReservationModal"
                                 data-id="<?= e($r['reservation_ids']) ?>" data-qty="<?= $qty ?>" data-name="<?= e($r['name'] . ' (' . $r['equipment_code'] . ')' . ($qty > 1 ? ' × ' . $qty : '')) ?>">Cancel</button>
                     <?php endif; ?>
-                </td>
+                </td><?php endif; ?>
             </tr>
         <?php endforeach; ?>
         </tbody>
     </table>
 </div>
 
-<?php /* ===== 3. Cancel pop-up ===== */ ?>
+<?php /* ===== 4. Cancel pop-up ===== */ ?>
 <div class="modal fade js-fill-modal" id="cancelReservationModal" tabindex="-1" aria-labelledby="cancelReservationLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-uniform">

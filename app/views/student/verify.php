@@ -21,5 +21,11 @@
         </div>
         <button type="submit" class="btn btn-brand w-100">Save and Log In</button>
     </form>
-    <div class="student-links"><a href="<?= url('login') ?>">No code? Start again</a></div>
+    <div class="student-links">
+        <form action="<?= url('student/verify/resend') ?>" method="POST">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-link p-0">Resend code</button>
+        </form>
+        <a href="<?= url($start) ?>">Start again</a>
+    </div>
 </div></div>

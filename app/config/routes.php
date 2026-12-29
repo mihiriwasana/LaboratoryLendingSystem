@@ -22,6 +22,7 @@ $router->get('forgot-password',   'StudentAuthController@showForgot');
 $router->post('forgot-password',  'StudentAuthController@forgot');
 $router->get('student/verify',    'StudentAuthController@showVerify');
 $router->post('student/verify',   'StudentAuthController@verify');
+$router->post('student/verify/resend', 'StudentAuthController@resend');
 $router->get('student/home',      'StudentAuthController@home');
 
 // ===== STUDENT RESERVATIONS (StudentReservationController) - reserve online, My Reservations, cancel =====
@@ -79,5 +80,6 @@ $router->get('staff/notifications', 'NotificationController@index');
 
 // ===== REPORTS PAGE (ReportController) - UC13, FR24 =====
 $router->get('staff/reports', 'ReportController@index');
+$router->get('staff/reports/export', 'ReportController@export');
 
 

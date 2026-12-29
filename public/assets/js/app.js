@@ -88,6 +88,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 button.style.top = (display.offsetTop + (display.offsetHeight - button.offsetHeight) / 2) + 'px';
             };
             place();
+            if (window.ResizeObserver) new ResizeObserver(place).observe(display);   // also when a hidden box is shown later (Reports dates)
             window.addEventListener('load', place);
             window.addEventListener('resize', place);
             display.addEventListener('focus', place);
@@ -260,7 +261,7 @@ if (statusModal) {
 }
     // ===== SECTION 4: MANAGE EQUIPMENT PAGE =====
     // Category / availability drop-downs apply the filter as soon as they change
-    document.querySelectorAll('select[data-auto-submit]').forEach(function (select) {
+    document.querySelectorAll('select[data-auto-submit], input[type="date"][data-auto-submit]').forEach(function (select) {
         select.addEventListener('change', function () {
             select.form.submit();
         });
@@ -1156,6 +1157,82 @@ if (statusModal) {
             bootstrap.Modal.getOrCreateInstance(rulesModal).show();
             try { localStorage.setItem('reserveRulesSeen', '1'); } catch (err) { /* ignore */ }
         }
+    }
+
+    // ===== SECTION 18: REPORTS PAGE - Report Category -> Report -> the dates that report uses =====
+    // Each report option carries data-group (its category) and data-input = asof / range / none.
+    const reportGroup = document.getElementById('report-group');
+    const reportType  = document.getElementById('report-type');
+    if (reportGroup && reportType) {
+        const placeholder = reportType.options[0];
+        const allReports  = Array.from(reportType.options).slice(1);   // kept aside; the list is rebuilt per category
+
+        const showInputs = function () {
+            const opt  = reportType.options[reportType.selectedIndex];
+            const kind = opt && opt.value ? opt.dataset.input : '';
+            document.querySelectorAll('[data-report-input]').forEach(function (box) {
+                box.hidden = box.dataset.reportInput !== kind;
+            });
+            reportType.classList.remove('is-invalid');
+        };
+
+        const fillReports = function (keepChoice) {
+            // Only the chosen category's reports; a new category starts at "Select a report"
+            const chosen = keepChoice ? reportType.value : '';
+            reportType.innerHTML = '';
+            reportType.appendChild(placeholder);
+            allReports.forEach(function (o) {
+                if (o.dataset.group === reportGroup.value) reportType.appendChild(o);
+            });
+            reportType.value = chosen;
+            if (!reportType.value) placeholder.selected = true;
+            reportType.disabled = !reportGroup.value;
+            showInputs();
+        };
+
+        const clearOld = function () {
+            // A different category or report was chosen: take the old report away until Generate is clicked
+            const result = document.getElementById('report-result');
+            const hint   = document.getElementById('report-hint');
+            const start  = document.getElementById('report-start');
+            if (result) result.remove();
+            if (start) start.hidden = true;
+            if (hint) {
+                hint.textContent = reportType.value ? 'Click Generate to see this report.' : 'Choose a report and click Generate.';
+                hint.hidden = false;
+            }
+        };
+
+        // From / To: To cannot be before From, From cannot be after To (and neither after today: max set in the page)
+        const fromBox = document.getElementById('from');
+        const toBox   = document.getElementById('to');
+        if (fromBox && toBox) {
+            const today = toBox.max;
+            const limit = function () {
+                toBox.min   = fromBox.value;
+                fromBox.max = toBox.value && toBox.value < today ? toBox.value : today;
+                [fromBox, toBox].forEach(function (box) { box.classList.remove('is-invalid'); });
+            };
+            const check = function (event) {
+                // A typed or pasted date outside the limits is caught here as well
+                const box = event.target;
+                if (box.value && ((box.max && box.value > box.max) || (box.min && box.value < box.min))) {
+                    event.preventDefault();
+                    box.classList.add('is-invalid');
+                    const msg = box.parentElement.querySelector('.field-error');
+                    if (msg) msg.textContent = box.value > today ? 'Please choose today or an earlier date.'
+                        : (box === toBox ? 'End date cannot be earlier than the start date.' : 'Start date cannot be later than the end date.');
+                }
+            };
+            fromBox.addEventListener('change', limit);
+            toBox.addEventListener('change', limit);
+            fromBox.addEventListener('invalid', check);
+            toBox.addEventListener('invalid', check);
+        }
+
+        reportGroup.addEventListener('change', function () { fillReports(false); clearOld(); });
+        reportType.addEventListener('change', function () { showInputs(); clearOld(); });
+        fillReports(true);   // on page load: keep the report that was generated
     }
 
 });

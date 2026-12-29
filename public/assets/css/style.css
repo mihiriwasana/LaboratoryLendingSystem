@@ -645,7 +645,8 @@ a.btn.quick-btn { display: flex; align-items: center; justify-content: flex-star
 
 /* Student portal: links under the login and register forms */
 .student-links { display: flex; flex-direction: column; align-items: center; gap: .5rem; margin-top: 1.25rem; font-size: .875rem; }
-.student-links a { color: var(--brand-teal-dark); }
+.student-links a, .student-links .btn-link { color: var(--brand-teal-dark); }
+.student-links .btn-link { font-size: inherit; text-decoration: underline; vertical-align: baseline; }
 
 /* Login page: "Forgot password?" link and the "New student? Register" line under the form */
 .forgot-text a { color: var(--brand-teal-dark); }
@@ -701,3 +702,31 @@ button.link-inline:hover { color: var(--brand-teal); }
 .res-today { display: inline-block; margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px;
              font-size: .75rem; font-weight: 600; background: #fde2e1; color: #a12622; }
 .res-table .res-student a.btn-brand { color: #fff; text-decoration: none !important; padding: .3rem .9rem; font-weight: 600; }
+
+/* ===== Reports page ===== */
+.report-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1.25rem 0 .9rem; }
+.report-title { font-size: 1.35rem; font-weight: 700; color: var(--brand-heading); margin: 0; }
+.report-period { font-size: .9rem; color: #3f4a4c; margin-top: .15rem; }
+.report-generated { color: #7a8587; }
+.report-actions a.btn-brand { color: #fff; text-decoration: none; padding: .25rem .9rem; font-weight: 600; }
+.report-filters .btn-brand { padding: .375rem .75rem; }   /* Generate: same height as the boxes beside it */
+#report-form .form-label { display: block; }   /* every label the same height, so all boxes and Generate line up */
+.report-search input[type="search"] { width: 340px; max-width: 100%; }
+#report-form.was-validated .form-select:valid, #report-form.was-validated .form-control:valid { border-color: #dee2e6; background-image: none; box-shadow: none; }
+#report-form.was-validated .form-select:valid { background-image: var(--bs-form-select-bg-img); }
+.report-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem; }
+.report-tile { background: #fff; border: 1px solid #dfe6e7; border-top: 3px solid var(--brand-teal); border-radius: .6rem;
+               padding: .4rem .85rem; display: flex; flex-direction: column; }
+.report-tile strong { font-size: 1.3rem; font-weight: 700; color: var(--brand-heading); line-height: 1.2; }
+.report-tile span { font-size: .82rem; font-weight: 600; color: #5f6b6d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Print: only the report (no menu, top bar, filters or buttons) */
+@media print {
+    .app-sidebar, .app-topbar, .report-filters, .report-actions, .page-title, .page-subtitle, .alert { display: none !important; }
+    .app-main, .app-content { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+    body, .app-body { background: #fff !important; }
+    .report-head { margin-top: 0; }
+    .table-card { border: 1px solid #ccc; box-shadow: none; }
+    .report-table tr { break-inside: avoid; }
+    .report-tile { break-inside: avoid; }
+}

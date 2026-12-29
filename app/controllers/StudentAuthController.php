@@ -16,6 +16,7 @@ class StudentAuthController extends Controller
     const MIN_PASSWORD_LENGTH = 8;
     const CODE_MINUTES        = 10;   // the emailed code works for this long
     const MAX_ATTEMPTS        = 5;    // wrong codes allowed before a new code is needed
+    const RESEND_SECONDS      = 60;   // "Resend code" works once a minute
 
     /* =====================================================================
      * REGISTER - a new student
@@ -43,7 +44,7 @@ class StudentAuthController extends Controller
         if ($form['student_id'] === '' || strlen($form['student_id']) > 20) {
             $errors['student_id'] = 'Please enter your student ID (max 20 characters).';
         } elseif ($model->idTaken($form['student_id'])) {
-            $errors['student_id'] = 'This student ID is already registered at the lab. Use "Already registered at the lab?" below.';
+            $errors['student_id'] = 'This student ID already exists.';
         }
         if ($form['name'] === '' || strlen($form['name']) > 100) {
             $errors['name'] = 'Please enter your full name.';
@@ -135,7 +136,24 @@ class StudentAuthController extends Controller
     {
         $this->guestOnly();
         $pending = $this->pendingOrRestart();
-        $this->page('verify', 'Enter Your Code', ['email' => $this->maskEmail($pending['email']), 'minutes' => self::CODE_MINUTES]);
+        $this->page('verify', 'Enter Your Code', ['email' => $this->maskEmail($pending['email']), 'minutes' => self::CODE_MINUTES,
+                                                  'start' => $pending['start']]);
+    }
+
+    public function resend(): void
+    {
+        // "Resend code": a new code to the same email; it replaces the old one and resets the wrong-code count
+        $this->checkCsrf('student/verify');
+        $pending = $_SESSION['student_pending'] ?? null;
+        if (!$pending) {
+            $this->fail('login', 'Please start again to get a new code.');
+        }
+        $wait = self::RESEND_SECONDS - (time() - ($pending['sent_at'] ?? 0));
+        if ($wait > 0) {
+            $this->fail('student/verify', 'Please wait ' . $wait . ' seconds before asking for a new code.');
+        }
+        $details = array_intersect_key($pending, array_flip(['mode', 'form', 'borrower_id', 'user_id', 'name']));
+        $this->sendCode($pending['email'], $pending['name'] ?? '', $details, $pending['start'], true);
     }
 
     public function verify(): void
@@ -293,7 +311,7 @@ class StudentAuthController extends Controller
         }
     }
 
-    private function sendCode(string $email, string $name, array $details, string $backTo): void
+    private function sendCode(string $email, string $name, array $details, string $backTo, bool $resent = false): void
     {
         // Email a 6-digit code. Only its hash is kept, in the session, until the student types it
         $code  = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -305,13 +323,18 @@ class StudentAuthController extends Controller
 
         $_SESSION['student_pending'] = $details + [
             'email'     => $email,
+            'name'      => $name,             // kept for "Resend code"
             'start'     => $backTo,           // where to start again if the code expires or is wrong too often
             'code_hash' => password_hash($code, PASSWORD_DEFAULT),
             'expires'   => time() + self::CODE_MINUTES * 60,
+            'sent_at'   => time(),
             'attempts'  => 0,
         ];
         if ($problem !== null) {
-            $this->fail($backTo, $problem . ' Please try again later.');
+            $this->fail($resent ? 'student/verify' : $backTo, $problem . ' Please try again later.');
+        }
+        if ($resent) {
+            flash('success', 'We sent a new code to your email.');
         }
         $this->redirect('student/verify');
     }

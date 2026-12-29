@@ -99,7 +99,7 @@ $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $act
                 <a href="<?= url('staff/history') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') ?>Borrower History</a>
                 <a href="<?= url('staff/borrowers') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.3c2 .8 3.5 2.6 3.5 5.7"/>') ?>Manage Borrowers</a>
                 <a href="<?= url('staff/equipment') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>') ?>Manage Equipment</a>
-                <a href="<?= url('staff/reports') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<path d="M5 20V10M12 20V4M19 20v-7"/>') ?>Loan Reports</a>
+                <a href="<?= url('staff/reports') ?>" class="btn btn-soft py-2 quick-btn"><?= $qi('<path d="M5 20V10M12 20V4M19 20v-7"/>') ?>Reports</a>
             </div>
         </div>
     </div>

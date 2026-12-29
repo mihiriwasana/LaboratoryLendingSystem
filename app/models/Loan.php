@@ -5,7 +5,7 @@
  * 2. Issue Loan page - issue() creates a loan in one transaction (FR09-FR11)
  * 3. Loan Details page - find, renewal history, process return, renew (FR12-FR16)
  * 4. Borrower History page - historyForBorrower() (FR23)
- * 5. Reports page - countReport(), report() (FR24)
+ * (Reports are built in models/Report.php)
 */
 class Loan
 {
@@ -513,79 +513,6 @@ public function countByStatus(string $status): int
              ORDER BY l.issue_date DESC, l.loan_id DESC"
         );
         $stmt->execute([$borrowerId]);
-        return $stmt->fetchAll();
-    }
-
-    /** 5. section 5 : Reports page - used by ReportController */
-    private function reportParts(string $type): ?array
-    {
-        // [columns, tables + base condition, date column the range applies to, sort order] for each report type.
-        // $type is checked against this fixed list, so nothing typed by the user goes into the SQL.
-        $loanTables = ' FROM loans l
-                        JOIN borrowers b ON b.borrower_id = l.borrower_id
-                        JOIN equipment e ON e.equipment_id = l.equipment_id';
-        $loanCols   = 'l.loan_id, b.full_name, b.student_staff_id, e.name AS equipment_name, e.equipment_code,
-                       l.issue_date, l.due_date, l.return_date, l.status, l.renewal_count';
-
-        switch ($type) {
-            case 'all':
-                return [$loanCols, $loanTables . ' WHERE 1 = 1', 'l.issue_date', 'l.issue_date DESC, l.loan_id DESC'];
-            case 'active':
-                return [$loanCols, $loanTables . " WHERE l.status = 'Active'", 'l.issue_date', 'l.due_date ASC'];
-            case 'overdue':
-                return [$loanCols, $loanTables . " WHERE l.status = 'Overdue'", 'l.due_date', 'l.due_date ASC'];
-            case 'returned':
-                return [$loanCols, $loanTables . " WHERE l.status = 'Returned'", 'l.return_date', 'l.return_date DESC, l.loan_id DESC'];
-            case 'renewals':
-                return ['l.loan_id, b.full_name, b.student_staff_id, e.name AS equipment_name, e.equipment_code,
-                         r.previous_due_date, r.revised_due_date, r.renewal_date, u.full_name AS renewed_by_name, l.issue_date',
-                        ' FROM renewals r
-                          JOIN loans l ON l.loan_id = r.loan_id
-                          JOIN borrowers b ON b.borrower_id = l.borrower_id
-                          JOIN equipment e ON e.equipment_id = l.equipment_id
-                          JOIN users u ON u.user_id = r.renewed_by
-                          WHERE 1 = 1',
-                        'r.renewal_date', 'r.renewal_date DESC, r.renewal_id DESC'];
-        }
-        return null;
-    }
-
-    private function reportRange(string $dateColumn, string $from, string $to): array
-    {
-        // The optional date range (FR24): [extra SQL, values]
-        $sql = '';
-        $params = [];
-        if ($from !== '') { $sql .= ' AND DATE(' . $dateColumn . ') >= ?'; $params[] = $from; }
-        if ($to !== '')   { $sql .= ' AND DATE(' . $dateColumn . ') <= ?'; $params[] = $to; }
-        return [$sql, $params];
-    }
-
-    public function countReport(string $type, string $from, string $to): int
-    {
-        // Number of rows in the report (for the pager)
-        $parts = $this->reportParts($type);
-        if (!$parts) {
-            return 0;
-        }
-        [$range, $params] = $this->reportRange($parts[2], $from, $to);
-        $stmt = $this->db->prepare('SELECT COUNT(*)' . $parts[1] . $range);
-        $stmt->execute($params);
-        return (int) $stmt->fetchColumn();
-    }
-
-    public function report(string $type, string $from, string $to, int $limit, int $offset): array
-    {
-        // FR24: ONE PAGE of the chosen report, with the optional date range
-        $parts = $this->reportParts($type);
-        if (!$parts) {
-            return [];
-        }
-        [$range, $params] = $this->reportRange($parts[2], $from, $to);
-        // $limit and $offset are cast to int, so they are safe to place straight into the SQL
-        $sql = 'SELECT ' . $parts[0] . $parts[1] . $range . ' ORDER BY ' . $parts[3]
-             . ' LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
         return $stmt->fetchAll();
     }
 }

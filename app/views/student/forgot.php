@@ -12,7 +12,7 @@
         <button type="submit" class="btn btn-brand w-100">Send Code</button>
     </form>
     <div class="student-links">
-        <a href="<?= url('student/register') ?>">New student? Register</a>
-        <a href="<?= url('login') ?>">Back to login</a>
+        <a href="<?= url('student/register') ?>">Register</a>
+        <a href="<?= url('login') ?>">Log in</a>
     </div>
 </div></div>

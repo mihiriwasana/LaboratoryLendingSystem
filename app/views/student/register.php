@@ -23,7 +23,7 @@ $fields = [
         <button type="submit" class="btn btn-brand w-100">Send Code</button>
     </form>
     <div class="student-links">
-        <a href="<?= url('student/setup') ?>">Already registered at the lab? Activate your account</a>
-        <a href="<?= url('login') ?>">Already have an account? Log in</a>
+        <a href="<?= url('student/setup') ?>">Activate account</a>
+        <a href="<?= url('login') ?>">Log in</a>
     </div>
 </div></div>
