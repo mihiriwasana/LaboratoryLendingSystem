@@ -92,9 +92,11 @@ class StudentReservationController extends Controller
 
     private function emailConfirmation(array $student, array $item): bool
     {
-        // Confirmation email to the address the student registered with; returns false if it could not be sent
+        // Confirmation email to the address the student registered with. It is sent after the page has reached the
+        // browser (Mailer::later), so reserving is not slowed down by the mail server; a failed send goes to the error log.
+        // Returns false only when it cannot be sent at all (no borrower record or no valid email address).
         $borrower = (new Borrower())->findById((int) $student['id']);
-        if (!$borrower) {
+        if (!$borrower || !filter_var(trim((string) $borrower['email']), FILTER_VALIDATE_EMAIL)) {
             return false;
         }
         $qty  = (int) ($item['qty'] ?? 1);
@@ -105,6 +107,7 @@ class StudentReservationController extends Controller
               . "Bring your student ID card. If you do not collect it by then, the reservation is cancelled automatically.\n\n"
               . "If you no longer need it, please cancel it on the My Reservations page so another student can use it.\n\n"
               . "Thank you,\nUniversity Laboratory";
-        return Mailer::send($borrower['email'], $borrower['full_name'], 'Equipment reserved: ' . $item['name'], $body) === null;
+        Mailer::later($borrower['email'], $borrower['full_name'], 'Reservation Confirmation: Laboratory Equipment – ' . $item['name'], $body);
+        return true;
     }
 }
