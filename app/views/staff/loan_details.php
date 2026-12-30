@@ -55,26 +55,27 @@ $renewable = array_values(array_filter($open, fn($it) => !$it['renew_block'])); 
     <h2 class="section-title mb-0">Equipment Details</h2>
     <?php /* Return All: shown when two or more items are still out; opens the same Return pop-up for all of them */ ?>
     <?php if (count($open) >= 2): ?>
-    <div class="d-flex gap-2">
-        <?php /* Renew All: on when two or more items can be renewed; otherwise off, and the hover text says why */ ?>
-        <?php if (count($renewable) >= 2): ?>
-            <button type="button" class="btn btn-sm btn-brand px-3" data-bs-toggle="modal" data-bs-target="#renewAllModal">Renew All (<?= count($renewable) ?>)</button>
-        <?php else: ?>
-            <span class="d-inline-block" tabindex="0"
-                  title="<?= e(count($renewable) === 1 ? 'Only one item can be renewed now. Use the Renew button on its row.' : 'None of these items can be renewed now (overdue or renewal limit reached).') ?>">
-                <button type="button" class="btn btn-sm btn-outline-secondary px-3" disabled>Renew All</button>
-            </span>
-        <?php endif; ?>
-        <button type="button" class="btn btn-sm btn-brand px-3" data-bs-toggle="modal" data-bs-target="#returnModal"
+    <?php /* Return All and Renew All: same order, size and right edge as the Return / Renew buttons on the rows below */ ?>
+    <div class="d-flex align-items-center gap-2 pe-3">
+        <button type="button" class="btn btn-sm btn-brand loan-action-btn" data-bs-toggle="modal" data-bs-target="#returnModal"
                 data-return-all="1" data-loan-id="<?= (int) $loan['loan_id'] ?>"
                 data-label="<?= e('Return all ' . count($open) . ' items that are still on loan?') ?>"
                 data-issue-date="<?= e(substr($first['issue_date'], 0, 10)) ?>"
                 data-condition="Good">Return All (<?= count($open) ?>)</button>
+        <?php /* Renew All: on when two or more items can be renewed; otherwise off, and the hover text says why */ ?>
+        <?php if (count($renewable) >= 2): ?>
+            <button type="button" class="btn btn-sm btn-brand loan-action-btn" data-bs-toggle="modal" data-bs-target="#renewAllModal">Renew All (<?= count($renewable) ?>)</button>
+        <?php else: ?>
+            <span class="d-inline-flex" tabindex="0"
+                  title="<?= e(count($renewable) === 1 ? 'Only one item can be renewed now. Use the Renew button on its row.' : 'None of these items can be renewed now (overdue or renewal limit reached).') ?>">
+                <button type="button" class="btn btn-sm btn-outline-secondary loan-action-btn" disabled>Renew All</button>
+            </span>
+        <?php endif; ?>
     </div>
     <?php endif; ?>
 </div>
 <div class="table-card mb-4">
-    <table class="table align-middle mb-0">
+    <table class="table align-middle mb-0 loan-items-table">
         <thead>
             <tr><th>Loan</th><th>Equipment</th><th>Due Date</th><th>Renewals</th><th>Returned On</th><th>Status</th><th></th></tr>
         </thead>
@@ -113,16 +114,16 @@ $renewable = array_values(array_filter($open, fn($it) => !$it['renew_block'])); 
                     <?php if (!$isReturned): ?>
                         <div class="d-flex gap-2 justify-content-end">
                             <?php /* Return opens the common Return pop-up for this item */ ?>
-                            <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#returnModal"
+                            <button type="button" class="btn btn-sm btn-brand loan-action-btn" data-bs-toggle="modal" data-bs-target="#returnModal"
                                     data-loan-id="<?= (int) $it['loan_id'] ?>"
                                     data-label="<?= e($label) ?>"
                                     data-issue-date="<?= e(substr($it['issue_date'], 0, 10)) ?>"
                                     data-condition="<?= e($it['equipment_condition']) ?>">Return</button>
                             <?php /* Renew opens the common Renew pop-up; when it is not allowed the button is off and the hover text says why (FR15) */ ?>
                             <?php if ($it['renew_block']): ?>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="<?= e($it['renew_block']) ?>">Renew</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary loan-action-btn" disabled title="<?= e($it['renew_block']) ?>">Renew</button>
                             <?php else: ?>
-                                <button type="button" class="btn btn-sm btn-brand" data-bs-toggle="modal" data-bs-target="#renewModal"
+                                <button type="button" class="btn btn-sm btn-brand loan-action-btn" data-bs-toggle="modal" data-bs-target="#renewModal"
                                         data-loan-id="<?= (int) $it['loan_id'] ?>"
                                         data-label="<?= e($label) ?>"
                                         data-next-due="<?= e(fmt_due($it['next_due'], $it['issue_date'])) ?>"

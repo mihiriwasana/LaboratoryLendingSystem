@@ -87,7 +87,8 @@ $today = date('Y-m-d');
                 $loanIds   = $r['loan_ids'] ? explode(',', $r['loan_ids']) : [];
                 $dueToday  = $open && substr((string) $r['collect_by'], 0, 10) === $today;
             ?>
-            <tr class="res-line">
+            <?php $loanUrl = ($r['status'] === 'Collected' && $loanIds) ? url('staff/loan?id=' . (int) $loanIds[0]) : ''; ?>
+            <tr class="res-line<?= $loanUrl ? ' row-link' : '' ?>"<?= $loanUrl ? ' data-href="' . e($loanUrl) . '" title="Open the loan details"' : '' ?>>
                 <td>
                     <div><?= e($r['name']) ?></div>
                     <div class="cell-sub"><?= e($r['equipment_code']) ?></div>
@@ -100,6 +101,7 @@ $today = date('Y-m-d');
                 </td>
                 <td>
                     <span class="status-pill pill-res-<?= strtolower(e($r['status'])) ?>"><?= e($labels[$r['status']]) ?></span>
+                    <?php if ($loanUrl): ?><a href="<?= e($loanUrl) ?>" class="ms-2 view-loan-link" title="View loan" aria-label="View loan"><?= icon('eye') ?></a><?php endif; ?>
                     <?php if ($r['status'] === 'Collected' && $loanCodes): ?>
                         <?php /* Each collected unit became its own loan: one link per loan */ ?>
                         <div class="cell-sub">

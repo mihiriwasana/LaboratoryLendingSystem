@@ -40,10 +40,10 @@ $th = 'padding:8px 10px;background:#eef1ef;text-align:left;font-size:13px;color:
         <thead>
             <tr>
                 <th style="<?= $th ?>">#</th>
+                <th style="<?= $th ?>">Loan No</th>
                 <th style="<?= $th ?>">Equipment</th>
                 <th style="<?= $th ?>">Code</th>
                 <th style="<?= $th ?>text-align:center;">Qty</th>
-                <th style="<?= $th ?>">Loan No</th>
                 <th style="<?= $th ?>">Due Date</th>
             </tr>
         </thead>
@@ -51,19 +51,19 @@ $th = 'padding:8px 10px;background:#eef1ef;text-align:left;font-size:13px;color:
         <?php foreach ($slip['lines'] as $n => $it): ?>
             <tr>
                 <td style="<?= $td ?>"><?= $n + 1 ?></td>
-                <td style="<?= $td ?>font-weight:bold;"><?= e($it['equipment_name']) ?></td>
+                <td style="<?= $td ?>font-weight:bold;white-space:nowrap;"><?= e(loan_nos($it['loan_refs'])) ?></td>
+                <td style="<?= $td ?>"><?= e($it['equipment_name']) ?></td>
                 <td style="<?= $td ?>white-space:nowrap;"><?= e($it['equipment_code']) ?></td>
                 <td style="<?= $td ?>text-align:center;font-weight:bold;"><?= (int) $it['qty'] ?></td>
-                <td style="<?= $td ?>"><?= implode(', ', array_map(fn($r) => '<span style="white-space:nowrap;">' . e($r) . '</span>', $it['loan_refs'])) ?></td>
                 <td style="<?= $td ?>white-space:nowrap;"><?= e(fmt_due($it['due_date'], $it['issue_date'])) ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="3" style="padding:8px 10px;font-size:14px;font-weight:bold;text-align:right;">Total</td>
+                <td colspan="4" style="padding:8px 10px;font-size:14px;font-weight:bold;text-align:right;">Total</td>
                 <td style="padding:8px 10px;font-size:14px;font-weight:bold;text-align:center;"><?= (int) $slip['total_units'] ?></td>
-                <td colspan="2" style="padding:8px 10px;font-size:14px;color:#4a5557;"><?= (int) $slip['total_units'] === 1 ? 'unit' : 'units' ?></td>
+                <td style="padding:8px 10px;font-size:14px;color:#4a5557;"><?= (int) $slip['total_units'] === 1 ? 'unit' : 'units' ?></td>
             </tr>
         </tfoot>
     </table>

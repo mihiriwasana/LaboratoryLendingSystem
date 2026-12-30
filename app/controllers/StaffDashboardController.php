@@ -7,8 +7,8 @@
  */
 class StaffDashboardController extends Controller
 {
-    //"Due soon" means due within this many days (FR17). This is a constant so it can be changed in one place if needed.
-     const DUE_SOON_DAYS = 3;
+    // "Due soon" = due from today up to this many days ahead (FR17): 1 = today and tomorrow, the loans the 8 AM reminder email is about.
+    const DUE_SOON_DAYS = 1;
 
     public function dashboard(): void
     {

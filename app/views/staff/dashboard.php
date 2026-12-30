@@ -5,12 +5,11 @@
  * Sections, top to bottom:
  *   1. Heading
  *   2. Summary tiles, Quick Actions, Equipment Status doughnut and Last 7 Days bar chart
- *   3. Loans to Follow Up: Overdue and Due in N Days tabs (click a row for details, Send Reminder button)
+ *   3. Loans to Follow Up: Overdue and Due Soon (today / tomorrow) tabs, one row per borrower; Send Reminder = one email
  *   4. Send Reminder pop-up (modal)
  */
-// Name of the "due soon" tile and tab, e.g. "Due in 3 Days" (used in sections 2 and 3)
-$soonDays  = StaffDashboardController::DUE_SOON_DAYS;
-$soonLabel = 'Due in ' . $soonDays . ($soonDays === 1 ? ' Day' : ' Days');
+// Name of the "due soon" tile and tab: loans due today or tomorrow, the ones the 8 AM reminder email is about
+$soonLabel = 'Due Soon';
 ?>
 <?php /* ===== 1. Heading (Issue Equipment is in Quick Actions) ===== */ ?>
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -149,16 +148,16 @@ $barMax = max(1, max(array_map(fn($a) => max($a['issued'], $a['returned']), $act
     </div>
 </div>
 
-<?php /* ===== 3. Loans to Follow Up: Overdue and Due in N Days tabs (5 rows a page, page numbers under each table like the other lists) ===== */ ?>
+<?php /* ===== 3. Loans to Follow Up: Overdue and Due Soon tabs (5 rows a page, page numbers under each table like the other lists) ===== */ ?>
 <?php
 $rowLimit = 5;
 $lists = [
     'overdue' => ['label' => 'Overdue',  'loans' => $overdueLoans, 'reminders' => $overdueReminders, 'pill' => 'pill-overdue',
                   'empty' => 'No overdue loans. Everything is on track.'],
-    'duesoon' => ['label' => $soonLabel, 'loans' => $dueSoonLoans, 'reminders' => $dueSoonReminders, 'pill' => 'pill-duesoon',
-                  'empty' => 'No loans are due in the next ' . StaffDashboardController::DUE_SOON_DAYS . ' days.'],
+    'duesoon' => ['label' => $soonLabel, 'hint' => 'today & tomorrow', 'loans' => $dueSoonLoans, 'reminders' => $dueSoonReminders, 'pill' => 'pill-duesoon',
+                  'empty' => 'Nothing is due today or tomorrow.'],
 ];
-// Overdue opens first because it is the most urgent; the Due in N Days tab opens when nothing is overdue
+// Overdue opens first because it is the most urgent; the Due Soon tab opens when nothing is overdue
 $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
 ?>
 <div class="d-flex align-items-center flex-wrap gap-3 mb-2" id="follow-up">
@@ -167,7 +166,7 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
         <?php foreach ($lists as $key => $list): ?>
             <button type="button" class="filter-pill <?= $key === $openTab ? 'active' : '' ?>" role="tab" id="tab-<?= $key ?>"
                     data-bs-toggle="tab" data-bs-target="#pane-<?= $key ?>" aria-controls="pane-<?= $key ?>"
-                    aria-selected="<?= $key === $openTab ? 'true' : 'false' ?>"><?= e($list['label']) ?><span class="tab-count count-<?= $key ?>"><?= count($list['loans']) ?></span></button>
+                    aria-selected="<?= $key === $openTab ? 'true' : 'false' ?>"><?= e($list['label']) ?><?php if (!empty($list['hint'])): ?><span class="tab-hint"><?= e($list['hint']) ?></span><?php endif; ?><span class="tab-count count-<?= $key ?>"><?= count($list['loans']) ?></span></button>
         <?php endforeach; ?>
     </div>
 </div>
@@ -177,52 +176,122 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
         <div class="table-card">
             <table class="table table-hover align-middle mb-0 loan-table">
                 <thead>
-                    <tr><th>Borrower</th><th>Equipment</th><th>Due</th><th>Last Reminder</th><th class="text-end">Action</th></tr>
+                    <tr><th>Borrower</th><th>Loan Details</th><th>Due</th><th>Last Reminder</th><th class="text-end">Action</th></tr>
                 </thead>
                 <tbody>
                 <?php if (!$list['loans']): ?>
                     <tr><td colspan="5" class="text-center text-muted py-4"><?= e($list['empty']) ?></td></tr>
                 <?php endif; ?>
-                <?php foreach (array_values($list['loans']) as $i => $l): ?>
-                    <?php
-                    $due = fmt_due($l['due_date'], $l['issue_date']);
-                    $r   = $list['reminders'][$l['loan_id']] ?? null;
-                    // Label under the due date, and the longer text used in the pop-up
-                    if ($key === 'overdue') {
-                        $n         = (int) $l['days_overdue'];
-                        $pillText  = $n . ($n === 1 ? ' day' : ' days') . ' overdue';
-                        $popupText = $pillText;
-                    } else {
-                        $left      = (int) round((strtotime($l['due_date']) - strtotime(date('Y-m-d'))) / 86400);
-                        $pillText  = ucfirst(ReminderEmail::dueText($left));
-                        $popupText = 'Due ' . ReminderEmail::dueText($left);
+                <?php
+                // ONE row per borrower. Click "N items" to show the items under the row.
+                // Send Reminder on a row sends ONE email that lists only that row's items, grouped by Issue No.
+                $rows = [];
+                foreach ($list['loans'] as $l) {
+                    $bk = (int) $l['borrower_id'];
+                    if (!isset($rows[$bk])) {
+                        $rows[$bk] = $l + ['ids' => [], 'lines' => []];      // the first loan has the earliest due date (lists are ordered by due date)
                     }
+                    $rows[$bk]['ids'][] = (int) $l['loan_id'];
+                    // Item lines: same issue + item + due date = one line with a Qty
+                    $lk = $l['batch_id'] . '|' . $l['equipment_code'] . '|' . $l['due_date'];
+                    if (!isset($rows[$bk]['lines'][$lk])) {
+                        $rows[$bk]['lines'][$lk] = $l + ['codes' => []];
+                    }
+                    $rows[$bk]['lines'][$lk]['codes'][] = $l['loan_code'] ?: loan_ref((int) $l['loan_id']);
+                }
+                // Label under a due date: "25 days overdue", or "Today" / "Tomorrow"
+                $dueLabel = function (array $l) use ($key): string {
+                    if ($key === 'overdue') {
+                        $n = (int) $l['days_overdue'];
+                        return $n . ($n === 1 ? ' day' : ' days') . ' overdue';
+                    }
+                    return ucfirst(ReminderEmail::dueText((int) round((strtotime($l['due_date']) - strtotime(date('Y-m-d'))) / 86400)));
+                };
+                ?>
+                <?php foreach (array_values($rows) as $i => $g): ?>
+                    <?php
+                    $count = count($g['ids']);
+                    $due   = fmt_due($g['due_date'], $g['issue_date']);
+                    // Loan Details: the Loan Nos ("Loan-023 – 026") with the Issue Nos and the number of items under them
+                    $codes  = array_merge(...array_column(array_values($g['lines']), 'codes'));
+                    sort($codes, SORT_NATURAL);
+                    $loanNo = loan_nos($codes);
+                    $refs   = array_values(array_unique(array_filter(array_map(fn($x) => $x['batch_id'] ? batch_ref((int) $x['batch_id']) : '', $g['lines']))));
+                    $refTxt = implode(', ', $refs);
+                    $itemsTxt = $count . ($count === 1 ? ' item' : ' items');
+                    // Last Reminder: one status for the row (Sent on / Failed on / Not sent)
+                    $rs      = array_filter(array_map(fn($id) => $list['reminders'][$id] ?? null, $g['ids']));
+                    $r       = null;
+                    if ($rs) {
+                        $sent = array_column($rs, 'last_sent');
+                        $r = [
+                            'last_try'   => max(array_column($rs, 'last_try')),
+                            'last_sent'  => count(array_filter($sent)) === count($rs) ? max($sent) : null,
+                            'sent_count' => 1,
+                        ];
+                    }
+                    $partly    = $r && $r['last_sent'] && count($rs) < $count;      // some items of the row were never reminded
+                    $sentToday = array_filter($rs, 'reminded_today');
+                    $lastToday = $sentToday ? max(array_column($sentToday, 'last_sent')) : null;
+                    $detailId  = 'follow-' . $key . '-' . (int) $g['borrower_id'];
                     ?>
-                    <tr class="row-link" data-href="<?= e(url('staff/loan?id=' . (int) $l['loan_id'])) ?>" <?= $i >= $rowLimit ? 'hidden' : '' ?>>
+                    <?php /* Click the row (or press Enter) to show / hide its loans; the borrower name opens Borrower History */ ?>
+                    <tr class="follow-row" data-follow-toggle="<?= $detailId ?>" tabindex="0" aria-expanded="false" aria-controls="<?= $detailId ?>"
+                        title="Show or hide the loans of <?= e($g['full_name']) ?>" <?= $i >= $rowLimit ? 'hidden' : '' ?>>
                         <td>
-                            <div class="fw-semibold"><?= e($l['full_name']) ?></div>
-                            <div class="cell-sub"><?= e($l['student_staff_id']) ?><?php if (!empty($l['contact_number'])): ?> &middot; <span class="cell-phone"><?= icon('phone') ?><?= e($l['contact_number']) ?></span><?php endif; ?></div>
+                            <div class="d-flex align-items-start">
+                                <svg class="issue-chevron flex-shrink-0 mt-1" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                                <div>
+                                    <a class="fw-semibold follow-name" href="<?= e(url('staff/history?borrower=' . (int) $g['borrower_id'])) ?>" title="Open Borrower History"><?= e($g['full_name']) ?></a>
+                                    <div class="cell-sub"><?= e($g['student_staff_id']) ?><?php if (!empty($g['contact_number'])): ?> &middot; <span class="cell-phone"><?= icon('phone') ?><?= e($g['contact_number']) ?></span><?php endif; ?></div>
+                                </div>
+                            </div>
                         </td>
                         <td>
-                            <div class="fw-semibold"><?= e($l['equipment_name']) ?></div>
-                            <div class="cell-sub"><?= e($l['equipment_code']) ?></div>
+                            <div class="fw-semibold text-truncate" title="<?= e($loanNo) ?>"><?= e($loanNo) ?></div>
+                            <div class="cell-sub text-truncate"><?= e(($refTxt !== '' ? $refTxt . ' · ' : '') . $itemsTxt) ?></div>
                         </td>
                         <td>
-                            <div><?= e($due) ?></div>
-                            <span class="status-pill due-pill <?= $list['pill'] ?>"><?= e($pillText) ?></span>
+                            <div><?= $key === 'overdue' && $count > 1 ? 'Since ' : '' ?><?= e($due) ?></div>
+                            <span class="status-pill due-pill <?= $list['pill'] ?>"><?= e($dueLabel($g)) ?></span>
                         </td>
-                        <td><?= reminder_note($r) ?></td>
+                        <td>
+                            <?= reminder_note($r) ?>
+                            <?php if ($partly): ?><div class="cell-sub">Partly sent</div><?php endif; ?>
+                        </td>
                         <td class="text-end">
-                            <?php /* Send Reminder opens the reminder pop-up below (UC10); the row itself opens Loan Details */ ?>
+                            <?php /* Send Reminder opens the reminder pop-up below (UC10) */ ?>
                             <button type="button" class="btn btn-sm btn-soft" data-bs-toggle="modal" data-bs-target="#reminderModal"
-                                    data-loan-id="<?= (int) $l['loan_id'] ?>"
-                                    data-name="<?= e($l['full_name']) ?>"
-                                    data-email="<?= e($l['email']) ?>"
-                                    data-loan="<?= e($l['equipment_name'] . ' (' . $l['equipment_code'] . ')') ?>"
-                                    data-due="<?= e($due) ?>"
-                                    data-days="<?= e($popupText) ?>"
+                                    data-loan-ids="<?= e(implode(',', $g['ids'])) ?>"
+                                    data-type="<?= $key === 'overdue' ? ReminderEmail::OVERDUE : ReminderEmail::DUE_SOON ?>"
+                                    data-name="<?= e($g['full_name']) ?>"
+                                    data-email="<?= e($g['email']) ?>"
+                                    data-items="<?= e($loanNo) ?>"
+                                    data-issues="<?= e($refTxt) ?>"
+                                    data-due="<?= e(($key === 'overdue' && $count > 1 ? 'Since ' : '') . $due) ?>"
+                                    data-days="<?= e($dueLabel($g)) ?>"
                                     data-pill="<?= $list['pill'] ?>"
-                                    data-already="<?= reminded_today($r) ? '1' : '0' ?>">Send Reminder</button>
+                                    data-already="<?= $sentToday ? '1' : '0' ?>"
+                                    data-already-text="<?= e($sentToday ? 'A reminder was already sent today at ' . fmt_time($lastToday) . '. Send it again?' : '') ?>">Send Reminder</button>
+                        </td>
+                    </tr>
+                    <?php /* The row's loans (shown when the row is clicked): Loan No, Equipment, Qty, Issue No, Due On */ ?>
+                    <tr class="follow-detail" id="<?= $detailId ?>" hidden>
+                        <td colspan="5">
+                            <table class="table table-sm mb-0 follow-items">
+                                <thead><tr><th>Loan No</th><th>Equipment</th><th class="text-center">Qty</th><th>Issue No</th><th>Due On</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($g['lines'] as $line): ?>
+                                    <tr>
+                                        <td><?= e(loan_nos($line['codes'])) ?></td>
+                                        <td><?= e($line['equipment_name']) ?> <span class="cell-sub d-inline">(<?= e($line['equipment_code']) ?>)</span></td>
+                                        <td class="text-center"><?= count($line['codes']) ?></td>
+                                        <td><?= $line['batch_id'] ? e(batch_ref((int) $line['batch_id'])) : '&mdash;' ?></td>
+                                        <td><?= e(fmt_due($line['due_date'], $line['issue_date'])) ?> <span class="status-pill due-pill ms-1 <?= $list['pill'] ?>"><?= e($dueLabel($line)) ?></span></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -231,7 +300,7 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
             <?php if ($list['loans']): ?>
                 <?php /* Same look as partials/pagination.php; app.js (section 7b) switches pages without reloading */ ?>
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top" data-pager data-per-page="<?= $rowLimit ?>">
-                    <span class="small text-muted" data-pager-info>Showing 1&ndash;<?= min($rowLimit, count($list['loans'])) ?> of <?= count($list['loans']) ?></span>
+                    <span class="small text-muted" data-pager-info>Showing 1&ndash;<?= min($rowLimit, count($rows)) ?> of <?= count($rows) ?></span>
                     <nav aria-label="Page navigation"><ul class="pagination pagination-sm mb-0" data-pager-pages></ul></nav>
                 </div>
             <?php endif; ?>
@@ -246,7 +315,8 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
         <div class="modal-content modal-uniform">
             <form action="<?= url('staff/reminder/send') ?>" method="POST">
                 <?= csrf_field() ?>
-                <input type="hidden" name="loan_id" id="reminder-loan-id" value="">
+                <input type="hidden" name="loan_ids" id="reminder-loan-ids" value="">
+                <input type="hidden" name="type" id="reminder-type" value="">
                 <input type="hidden" name="confirm_duplicate" id="reminder-confirm" value="0">
                 <div class="modal-header">
                     <h2 class="modal-title h5" id="reminderModalLabel">Confirm Reminder</h2>
@@ -258,12 +328,13 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
                     <dl class="row modal-details mb-0">
                         <dt class="col-sm-4">Borrower</dt><dd class="col-sm-8" id="reminder-name"></dd>
                         <dt class="col-sm-4">Email</dt><dd class="col-sm-8" id="reminder-to"></dd>
-                        <dt class="col-sm-4">Equipment</dt><dd class="col-sm-8" id="reminder-loan"></dd>
+                        <dt class="col-sm-4" id="reminder-issues-label">Issue No</dt><dd class="col-sm-8" id="reminder-issues"></dd>
+                        <dt class="col-sm-4">Loan No</dt><dd class="col-sm-8" id="reminder-items"></dd>
                         <dt class="col-sm-4">Due date</dt>
                         <dd class="col-sm-8"><span id="reminder-due"></span> <span class="status-pill ms-2" id="reminder-days"></span></dd>
                     </dl>
                     <div class="alert alert-warning alert-icon py-2 small mt-3 mb-0" id="reminder-warning" hidden role="alert">
-                        <span>A reminder was already sent for this loan today.</span>
+                        <span id="reminder-warning-text">A reminder was already sent today.</span>
                     </div>
                 </div>
                 <div class="modal-footer">

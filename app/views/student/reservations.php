@@ -24,7 +24,7 @@ $cols      = $hasAction ? 6 : 5;
     <div class="col-sm-4 col-lg-3">
         <label for="res-status" class="form-label">Status</label>
         <select name="status" id="res-status" class="form-select" data-auto-submit>
-            <option value="">All statuses</option>
+            <option value="">All</option>
             <?php foreach ($statuses as $s): ?>
                 <option value="<?= e($s) ?>" <?= $status === $s ? 'selected' : '' ?>><?= e($s) ?></option>
             <?php endforeach; ?>
@@ -61,8 +61,13 @@ $cols      = $hasAction ? 6 : 5;
                 <?php endif; ?>
             </td></tr>
         <?php endif; ?>
-        <?php foreach ($reservations as $r): $open = $r['status'] === 'Reserved'; $qty = (int) $r['qty']; ?>
-            <tr>
+        <?php foreach ($reservations as $r):
+            $open = $r['status'] === 'Reserved';
+            $qty  = (int) $r['qty'];
+            // A collected reservation became a loan: the row opens it on My Loans
+            $loanUrl = ($r['status'] === 'Collected' && !empty($r['loan_id'])) ? url('student/loans?loan=' . (int) $r['loan_id']) . '#focus-loan' : '';
+        ?>
+            <tr<?= $loanUrl ? ' class="row-link" data-href="' . e($loanUrl) . '" title="Open this loan on My Loans"' : '' ?>>
                 <td>
                     <div class="fw-semibold"><?= e($r['name']) ?></div>
                     <div class="cell-sub"><?= e($r['equipment_code']) ?></div>
@@ -70,7 +75,10 @@ $cols      = $hasAction ? 6 : 5;
                 <td class="text-center"><?= $qty ?></td>
                 <td><?= e(fmt_datetime($r['reserved_at'])) ?></td>
                 <td class="<?= $open ? '' : 'text-muted' ?>"><?= e(fmt_collect_by($r['collect_by'])) ?></td>
-                <td><span class="status-pill pill-res-<?= strtolower(e($r['status'])) ?>"><?= e($r['status']) ?></span></td>
+                <td>
+                    <span class="status-pill pill-res-<?= strtolower(e($r['status'])) ?>"><?= e($r['status']) ?></span>
+                    <?php if ($loanUrl): ?><a href="<?= e($loanUrl) ?>" class="ms-2 view-loan-link" title="View loan" aria-label="View loan"><?= icon('eye') ?></a><?php endif; ?>
+                </td>
                 <?php if ($hasAction): ?><td class="text-end">
                     <?php if ($open): ?>
                         <button type="button" class="btn btn-outline-danger btn-sm px-3" data-bs-toggle="modal" data-bs-target="#cancelReservationModal"
@@ -81,6 +89,11 @@ $cols      = $hasAction ? 6 : 5;
         <?php endforeach; ?>
         </tbody>
     </table>
+    <?php
+    $pagerPath  = 'student/reservations';
+    $pagerQuery = ['status' => $status, 'from' => $from, 'to' => $to];
+    require APP_ROOT . '/views/partials/pagination.php';
+    ?>
 </div>
 
 <?php /* ===== 4. Cancel pop-up ===== */ ?>

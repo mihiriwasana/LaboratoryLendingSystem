@@ -703,17 +703,23 @@ if (statusModal) {
     const reminderModal = document.getElementById('reminderModal');
     if (reminderModal) {
         reminderModal.addEventListener('show.bs.modal', function (event) {
-            // Fill in the borrower and loan of the clicked "Send Reminder" button
+            // Fill in the borrower and the items of the clicked row's "Send Reminder" button (one email for all of them)
             const t = event.relatedTarget;
-            const already = t.dataset.already === '1';          // a reminder was already Sent today (FR20)
-            document.getElementById('reminder-loan-id').value      = t.dataset.loanId;
+            const already = t.dataset.already === '1';          // a reminder was already Sent today for one of these items (FR20)
+            document.getElementById('reminder-loan-ids').value     = t.dataset.loanIds;
+            document.getElementById('reminder-type').value         = t.dataset.type;
             document.getElementById('reminder-name').textContent   = t.dataset.name;
             document.getElementById('reminder-to').textContent     = t.dataset.email;
-            document.getElementById('reminder-loan').textContent   = t.dataset.loan;
+            document.getElementById('reminder-items').textContent = t.dataset.items;   // "Loan-046 – 048, Loan-050"
+            // Issue No line: hidden for old loans issued before Issue Nos
+            const issues = document.getElementById('reminder-issues');
+            issues.textContent = t.dataset.issues || '';
+            issues.hidden = document.getElementById('reminder-issues-label').hidden = !t.dataset.issues;
             document.getElementById('reminder-due').textContent    = t.dataset.due;
             const days = document.getElementById('reminder-days');
             days.textContent = t.dataset.days;                                  // "45 days overdue" or "Due tomorrow"
             days.className   = 'status-pill ms-2 ' + t.dataset.pill;            // red for overdue, yellow for due soon
+            if (already) document.getElementById('reminder-warning-text').textContent = t.dataset.alreadyText;
             document.getElementById('reminder-warning').hidden     = !already;
             document.getElementById('reminder-confirm').value      = already ? '1' : '0';
             const button = document.getElementById('reminder-submit');
@@ -745,7 +751,24 @@ if (statusModal) {
             const pager = document.querySelector('.tab-pane.active [data-pager]');
             if (pager) sessionStorage.setItem('dashPage', pager.dataset.page || '1');   // and the same page
         });
-        // The Due in N Days and Overdue tiles open the matching tab
+        // Click a borrower's row (or press Enter / Space on it): show or hide that borrower's loans under the row
+        document.querySelectorAll('tr[data-follow-toggle]').forEach(function (row) {
+            const toggle = function () {
+                const open = row.getAttribute('aria-expanded') !== 'true';
+                row.setAttribute('aria-expanded', open ? 'true' : 'false');
+                document.getElementById(row.dataset.followToggle).hidden = !open;
+            };
+            row.addEventListener('click', function (event) {
+                if (event.target.closest('a, button')) return;   // the borrower name link and Send Reminder do their own thing
+                toggle();
+            });
+            row.addEventListener('keydown', function (event) {
+                if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
+                event.preventDefault();
+                toggle();
+            });
+        });
+        // The Due Soon and Overdue tiles open the matching tab
         document.querySelectorAll('[data-open-tab]').forEach(function (tile) {
             tile.addEventListener('click', function () { openTab(tile.dataset.openTab); });
         });
@@ -753,7 +776,7 @@ if (statusModal) {
         const savedPage = parseInt(sessionStorage.getItem('dashPage') || '1', 10);
         sessionStorage.removeItem('dashPage');
         document.querySelectorAll('[data-pager]').forEach(function (pager) {
-            const rows    = Array.from(pager.closest('.table-card').querySelectorAll('tbody tr[data-href]'));
+            const rows    = Array.from(pager.closest('.table-card').querySelectorAll('tbody tr.follow-row'));
             const perPage = parseInt(pager.dataset.perPage, 10);
             const pages   = Math.max(1, Math.ceil(rows.length / perPage));
             const info    = pager.querySelector('[data-pager-info]');
@@ -777,7 +800,13 @@ if (statusModal) {
                 page = Math.min(Math.max(1, page), pages);
                 pager.dataset.page = page;
                 const from = (page - 1) * perPage;
-                rows.forEach(function (row, i) { row.hidden = i < from || i >= from + perPage; });
+                rows.forEach(function (row, i) {
+                    row.hidden = i < from || i >= from + perPage;
+                    const detail = row.nextElementSibling;                          // the row's item list (Loans to Follow Up)
+                    if (detail && detail.classList.contains('follow-detail')) {
+                        detail.hidden = row.hidden || row.getAttribute('aria-expanded') !== 'true';
+                    }
+                });
                 info.textContent = 'Showing ' + (from + 1) + '–' + Math.min(from + perPage, rows.length) + ' of ' + rows.length;
 
                 // At most 5 page numbers around the current page, with 1 and the last page at the ends
@@ -865,6 +894,15 @@ if (statusModal) {
                 const value = t.dataset[el.dataset.fill] || "";
                 if (el.tagName === "INPUT") el.value = value; else el.textContent = value;
             });
+            // Coloured labels: the class comes from the button (e.g. data-pill="pill-overdue")
+            modal.querySelectorAll("[data-fill-class]").forEach(function (el) {
+                if (!el.dataset.baseClass) el.dataset.baseClass = el.className;
+                el.className = el.dataset.baseClass + " " + (t.dataset[el.dataset.fillClass] || "");
+            });
+            // Lines with nothing to show are hidden (e.g. Returned On for a loan still out)
+            modal.querySelectorAll("[data-hide-if-empty]").forEach(function (el) {
+                el.hidden = !(t.dataset[el.dataset.hideIfEmpty] || "");
+            });
             // Number boxes with a limit from the clicked button (e.g. Reserve quantity: 1 up to the units the student can take)
             modal.querySelectorAll("[data-fill-max]").forEach(function (el) {
                 el.max   = t.dataset[el.dataset.fillMax] || "1";
@@ -877,11 +915,45 @@ if (statusModal) {
             });
             modal.querySelectorAll("[data-submit-once]").forEach(function (b) { b.disabled = false; });
         });
-        modal.querySelector("form").addEventListener("submit", function () {
+        const form = modal.querySelector("form");             // view-only pop-ups (My Loans details) have no form
+        if (form) form.addEventListener("submit", function () {
             // Stop a double click from sending the form twice
             modal.querySelectorAll("[data-submit-once]").forEach(function (b) { b.disabled = true; });
         });
     });
+
+    // ===== SECTION 10b: ISSUE GROUPS (My Loans, Borrower History) - click an Issue heading to show or hide its loans =====
+    (function () {
+        const setOpen = function (head, open) {
+            head.setAttribute('aria-expanded', open ? 'true' : 'false');
+            const table = head.closest('table');
+            table.querySelectorAll('[data-issue-line="' + head.dataset.issueToggle + '"]').forEach(function (row) { row.hidden = !open; });
+        };
+        document.querySelectorAll('[data-issue-toggle]').forEach(function (head) {
+            const toggle = function () { setOpen(head, head.getAttribute('aria-expanded') !== 'true'); };
+            head.addEventListener('click', toggle);
+            head.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
+            });
+        });
+        document.querySelectorAll('[data-issues-all]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const box = document.getElementById(button.dataset.issuesTable);
+                if (box) box.querySelectorAll('[data-issue-toggle]').forEach(function (head) { setOpen(head, button.dataset.issuesAll === 'open'); });
+            });
+        });
+    })();
+
+    // My Loans opened from a Collected reservation: bring the loan into view and highlight it briefly
+    const focusRow = document.getElementById('focus-loan');
+    if (focusRow) {
+        focusRow.classList.add('loan-focus');
+        const bring = function () {                                   // after the page (styles, fonts) has its final height
+            focusRow.scrollIntoView({ block: 'center' });
+            setTimeout(function () { focusRow.classList.remove('loan-focus'); }, 2500);
+        };
+        if (document.readyState === 'complete') bring(); else window.addEventListener('load', bring);
+    }
 
     // ===== SECTION 11: SUCCESS / WARNING POP-UP (all staff and admin pages) =====
     // The page's green (success) or red (error) message is shown as a centred pop-up instead of a bar.
@@ -1228,6 +1300,30 @@ if (statusModal) {
             toBox.addEventListener('change', limit);
             fromBox.addEventListener('invalid', check);
             toBox.addEventListener('invalid', check);
+        }
+
+        // Due From / To (Due for return): today or later, and Due To cannot be before Due From
+        const dueFrom = document.getElementById('due-from');
+        const dueTo   = document.getElementById('due-to');
+        if (dueFrom && dueTo) {
+            const firstDay = dueFrom.min;   // today
+            dueFrom.addEventListener('change', function () {
+                dueTo.min = dueFrom.value && dueFrom.value > firstDay ? dueFrom.value : firstDay;
+                [dueFrom, dueTo].forEach(function (box) { box.classList.remove('is-invalid'); });
+            });
+            dueTo.addEventListener('change', function () { dueTo.classList.remove('is-invalid'); });
+            [dueFrom, dueTo].forEach(function (box) {
+                box.addEventListener('invalid', function (event) {
+                    // A typed or pasted date before the limit is caught here as well
+                    if (box.value && box.min && box.value < box.min) {
+                        event.preventDefault();
+                        box.classList.add('is-invalid');
+                        box.parentElement.querySelector('.field-error').textContent = box === dueTo && box.value >= firstDay
+                            ? 'End date cannot be earlier than the start date.'
+                            : 'Please choose today or a later date. Items due earlier are in the Overdue report.';
+                    }
+                });
+            });
         }
 
         reportGroup.addEventListener('change', function () { fillReports(false); clearOld(); });

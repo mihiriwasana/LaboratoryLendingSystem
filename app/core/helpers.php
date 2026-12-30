@@ -182,6 +182,19 @@ function batch_ref(int $id): string
     return 'Issue-' . str_pad((string) $id, 3, '0', STR_PAD_LEFT);
 }
 
+function loan_nos(array $codes): string
+{
+    // Loan numbers of one line: "Loan-061", "Loan-061 – 063" when they follow each other, else "Loan-061, Loan-065"
+    sort($codes);
+    if (count($codes) <= 1) {
+        return (string) ($codes[0] ?? '');
+    }
+    $last = end($codes);
+    $n1   = (int) preg_replace('/\D/', '', $codes[0]);
+    $n2   = (int) preg_replace('/\D/', '', $last);
+    return ($n2 - $n1 === count($codes) - 1) ? $codes[0] . ' – ' . preg_replace('/^\D+/', '', $last) : implode(', ', $codes);
+}
+
 function fmt_due(?string $dueDate, ?string $issueDate): string
 {
     // Due date for display: "27 Nov 2026, 3:32 AM" = the due date plus the time of day the loan was issued.

@@ -49,7 +49,7 @@ public function countByStatus(string $status): int
     public function overdueList(): array
     {
         // Rows for the Overdue Loans table, oldest due date first, with days overdue worked out
-        $sql = "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
+        $sql = "SELECT l.loan_id, l.loan_code, l.batch_id, l.borrower_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
                        e.name AS equipment_name, e.equipment_code, l.due_date, l.issue_date,
                        DATEDIFF(CURDATE(), l.due_date) AS days_overdue
                 FROM loans l
@@ -83,7 +83,7 @@ public function countByStatus(string $status): int
     {
         // Rows for the Due Soon table: Active loans due within the next $days days (FR17)
         $stmt = $this->db->prepare(
-            "SELECT l.loan_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
+            "SELECT l.loan_id, l.loan_code, l.batch_id, l.borrower_id, b.full_name, b.student_staff_id, b.email, b.contact_number,
                     e.name AS equipment_name, e.equipment_code, l.due_date, l.issue_date
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
@@ -93,6 +93,23 @@ public function countByStatus(string $status): int
              ORDER BY l.due_date ASC"
         );
         $stmt->execute([$days]);
+        return $stmt->fetchAll();
+    }
+
+    public function outstandingForBorrower(int $borrowerId): array
+    {
+        // Every unit the borrower still has (Active or Overdue), same columns as findDetails: the reminder email lists them by Issue No
+        $stmt = $this->db->prepare(
+            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
+                    e.name AS equipment_name, e.equipment_code,
+                    DATEDIFF(CURDATE(), l.due_date) AS days_overdue
+             FROM loans l
+             JOIN borrowers b ON b.borrower_id = l.borrower_id
+             JOIN equipment e ON e.equipment_id = l.equipment_id
+             WHERE l.borrower_id = ? AND l.status IN ('Active', 'Overdue')
+             ORDER BY l.issue_date, l.loan_id"
+        );
+        $stmt->execute([$borrowerId]);
         return $stmt->fetchAll();
     }
 
@@ -505,8 +522,9 @@ public function countByStatus(string $status): int
         ][$filter] ?? '';                                        // only these fixed conditions can be added to the SQL
 
         $stmt = $this->db->prepare(
-            "SELECT l.loan_id, l.batch_id, l.equipment_id, l.issue_date, l.due_date, l.return_date, l.status, l.renewal_count,
-                    e.name AS equipment_name, e.equipment_code
+            "SELECT l.loan_id, l.loan_code, l.batch_id, l.equipment_id, l.issue_date, l.due_date, l.return_date, l.status, l.renewal_count,
+                    l.return_condition, e.name AS equipment_name, e.equipment_code,
+                    (SELECT MAX(rn.renewal_date) FROM renewals rn WHERE rn.loan_id = l.loan_id) AS last_renewed
              FROM loans l
              JOIN equipment e ON e.equipment_id = l.equipment_id
              WHERE l.borrower_id = ?" . $extra . "

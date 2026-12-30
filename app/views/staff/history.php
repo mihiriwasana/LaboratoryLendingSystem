@@ -4,9 +4,10 @@
  *
  * Sections, top to bottom:
  *   1. Heading + borrower search (side by side)
- *   2. Borrower summary card with Current / Overdue / Returned counts (or "no borrower found" / pick one of several matches)
- *   3. Filter buttons (All / Current / Overdue / Returned / Renewed)
- *   4. Loan history table: matching units grouped into one row with a Qty (click a row for the loan details)
+ *   2. Borrower card: name and contact details; before a borrower is chosen, the list of borrowers
+ *      (most recent issue first, 10 a page; the search narrows it), or "no borrower found"
+ *   3. Filter buttons with their counts (All / Active / Overdue / Returned / Renewed)
+ *   4. Loan history grouped by Issue No (partials/loan_issue_table.php; click a line for the loan details)
  */
 ?>
 <?php
@@ -46,12 +47,6 @@ $searchForm = function (string $class, string $style) use ($q): string {
                 <?= e($borrower['student_staff_id']) ?> &nbsp;&bull;&nbsp; <?= e($borrower['email']) ?> &nbsp;&bull;&nbsp; <?= e($borrower['contact_number']) ?>
             </div>
         </div>
-        <?php /* How many loans this borrower has in each state */ ?>
-        <div class="history-tiles">
-            <div class="history-tile"><strong><?= (int) $counts['current'] ?></strong><span>Active</span></div>
-            <div class="history-tile<?= $counts['overdue'] > 0 ? ' is-alert' : '' ?>"><strong><?= (int) $counts['overdue'] ?></strong><span>Overdue</span></div>
-            <div class="history-tile"><strong><?= (int) $counts['returned'] ?></strong><span>Returned</span></div>
-        </div>
         <?php /* Close: clear the borrower and go back to the empty search page */ ?>
         <a class="history-close" href="<?= url('staff/history') ?>" title="Close" aria-label="Close">&times;</a>
     </div>
@@ -60,76 +55,65 @@ $searchForm = function (string $class, string $style) use ($q): string {
     <div class="d-flex flex-wrap gap-2 mb-3">
         <?php foreach ($filters as $key => $label): ?>
             <a class="filter-pill <?= $filter === $key ? 'active' : '' ?>"
-               href="<?= e(url('staff/history?' . http_build_query(['borrower' => $borrower['borrower_id'], 'q' => $q, 'filter' => $key]))) ?>"><?= e($label) ?></a>
+               href="<?= e(url('staff/history?' . http_build_query(['borrower' => $borrower['borrower_id'], 'q' => $q, 'filter' => $key]))) ?>"><?= e($label) ?><span class="tab-count<?= $key === 'overdue' && $counts['overdue'] > 0 ? ' count-overdue' : '' ?>"><?= (int) ($counts[$key] ?? 0) ?></span></a>
         <?php endforeach; ?>
     </div>
 
-    <?php /* ===== 4. Loan history table (date and time on one line) =====
-       Each unit is its own loan, so units that match on everything (same issue, item, due date, return date,
-       status and renewals) are shown as one row with a Qty. If one unit is later returned or renewed on its own,
-       it gets its own row again. */
-    $lines = [];
-    foreach ($rows as $r) {
-        $key = implode('|', [$r['batch_id'] ?: 'L' . $r['loan_id'], $r['equipment_id'], $r['due_date'], $r['return_date'], $r['status'], $r['renewal_count']]);
-        if (!isset($lines[$key])) {
-            $lines[$key] = $r + ['qty' => 0];
-        }
-        $lines[$key]['qty']++;
-    }
+    <?php /* ===== 4. Loan history grouped by Issue No (the same table as the student My Loans page) ===== */
+    $mode         = 'staff';
+    $overdueFirst = false;
+    $emptyText    = $filter === 'all' ? 'This borrower has no loan history.' : 'No loans match this filter.';
+    $pagerPath    = 'staff/history';
+    $pagerQuery   = ['borrower' => $borrower['borrower_id'], 'q' => $q, 'filter' => $filter];
+    require APP_ROOT . '/views/partials/loan_issue_table.php';
     ?>
+
+<?php elseif ($list): ?>
+    <?php /* No borrower chosen yet: every borrower (or the ones matching the search), the most recent issue first.
+            Click a row to open that borrower's loan history. */ ?>
+    <p class="text-muted small mb-2"><?= $q !== '' ? 'Borrowers matching "' . e($q) . '". Select one to see their loan history.' : 'Borrowers with their latest loan, most recent first. Select one to see their loan history.' ?></p>
     <div class="table-card mb-4">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 history-list">
             <thead>
-                <tr><th>Equipment</th><th class="text-center">Qty</th><th>Issued On</th><th>Due On</th><th>Returned On</th><th>Status</th><th>Renewals</th><th></th></tr>
+                <tr><th>Borrower</th><th>Latest Loan</th><th class="text-center">Loans</th><th class="text-center">Active</th><th class="text-center">Overdue</th><th></th></tr>
             </thead>
             <tbody>
-            <?php if (!$lines): ?>
-                <tr><td colspan="8" class="text-center text-muted py-4">
-                    <?= $filter === 'all' ? 'This borrower has no loan history.' : 'No loans match this filter.' ?>
-                </td></tr>
-            <?php endif; ?>
-            <?php foreach ($lines as $r): ?>
-                <?php
-                $pill = ['Overdue' => 'pill-overdue', 'Active' => 'pill-onloan', 'Returned' => 'pill-returned'][$r['status']] ?? 'pill-onloan';
-                ?>
-                <tr class="row-link" data-href="<?= e(url('staff/loan?id=' . (int) $r['loan_id'])) ?>">
+            <?php foreach ($list as $m): ?>
+                <?php $open = url('staff/history?borrower=' . (int) $m['borrower_id']); ?>
+                <tr class="row-link" data-href="<?= e($open) ?>">
                     <td>
-                        <div class="fw-semibold"><?= e($r['equipment_name']) ?></div>
-                        <div class="cell-sub"><?= e($r['equipment_code']) ?></div>
+                        <div class="fw-semibold"><?= e($m['full_name']) ?></div>
+                        <div class="cell-sub"><?= e($m['student_staff_id']) ?><?php if (!empty($m['contact_number'])): ?> &middot; <span class="cell-phone"><?= icon('phone') ?><?= e($m['contact_number']) ?></span><?php endif; ?></div>
                     </td>
-                    <td class="text-center"><?= (int) $r['qty'] ?></td>
-                    <td><?= e(fmt_date_time($r['issue_date'])) ?></td>
-                    <td><?= e(fmt_due($r['due_date'], $r['issue_date'])) ?></td>
-                    <td><?= $r['return_date'] ? e(fmt_date_time($r['return_date'])) : '&mdash;' ?></td>
-                    <td><span class="status-pill <?= $pill ?>"><?= e($r['status']) ?></span></td>
-                    <td><?= (int) $r['renewal_count'] ?></td>
-                    <td><a class="btn btn-sm btn-soft" href="<?= url('staff/loan?id=' . (int) $r['loan_id']) ?>">View details</a></td>
+                    <td>
+                        <?php if ($m['last_issue']): ?>
+                            <div class="fw-semibold"><?= e($m['last_batch'] ? batch_ref((int) $m['last_batch']) : ($m['last_loan_code'] ?: '')) ?></div>
+                            <div class="cell-sub">Issued <?= e(fmt_date_time($m['last_issue'])) ?></div>
+                        <?php else: ?>
+                            <span class="cell-sub">No loans yet</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-center"><?= (int) $m['total'] ?></td>
+                    <td class="text-center"><?= (int) $m['active'] ?></td>
+                    <td class="text-center<?= (int) $m['overdue'] > 0 ? ' text-danger fw-semibold' : '' ?>"><?= (int) $m['overdue'] ?></td>
+                    <td class="text-end"><a class="view-loan-link" href="<?= e($open) ?>" title="View loan history" aria-label="View loan history of <?= e($m['full_name']) ?>"><?= icon('eye') ?></a></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
-    </div>
-
-<?php elseif ($matches): ?>
-    <?php /* Several borrowers match the search: let the staff member pick one */ ?>
-    <p class="text-muted small mb-2">Several borrowers match your search. Select one:</p>
-    <div class="table-card mb-4">
-        <table class="table table-hover align-middle mb-0">
-            <tbody>
-            <?php foreach ($matches as $m): ?>
-                <tr>
-                    <td><?= e($m['full_name']) ?> (<?= e($m['student_staff_id']) ?>)</td>
-                    <td class="text-end"><a class="btn btn-link p-0" href="<?= url('staff/history?borrower=' . (int) $m['borrower_id']) ?>" title="View history" aria-label="View history"><?= icon('history') ?></a></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
+        <?php
+        // Page numbers (shared pager); they keep the search
+        $pager      = $listPager;
+        $pagerPath  = 'staff/history';
+        $pagerQuery = ['q' => $q];
+        require APP_ROOT . '/views/partials/pagination.php';
+        ?>
     </div>
 
 <?php elseif ($searched): ?>
     <?php /* UC12 2a: nobody matched */ ?>
     <div class="alert alert-info alert-icon py-2 small" role="alert"><span>No borrower found.</span></div>
 
-<?php elseif (!$searched): ?>
-    <p class="text-muted">Search for a borrower to see their loan history.</p>
+<?php else: ?>
+    <p class="text-muted">No borrowers have been registered yet.</p>
 <?php endif; ?>

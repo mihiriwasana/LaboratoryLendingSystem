@@ -4,6 +4,7 @@
  *
  * Page: /staff/history   View: app/views/staff/history.php
  * Covers: FR23 search a borrower and view their current, returned, renewed and overdue loans; UC12.
+ * Before a borrower is chosen the page lists every borrower, the most recent issue first; the search narrows that list.
  */
 class HistoryController extends Controller
 {
@@ -28,7 +29,8 @@ class HistoryController extends Controller
         $f          = $_GET['filter'] ?? 'all';
         $filter     = (is_string($f) && isset(self::FILTERS[$f])) ? $f : 'all';
 
-        $counts   = ['current' => 0, 'overdue' => 0, 'returned' => 0];
+        // One count per tab (units). Renewed overlaps the others: a renewed loan is also Active, Overdue or Returned.
+        $counts   = ['all' => 0, 'current' => 0, 'overdue' => 0, 'returned' => 0, 'renewed' => 0];
         $allRows  = [];
         $borrower = null;
         $matches  = [];
@@ -44,11 +46,21 @@ class HistoryController extends Controller
         if ($borrower) {
             // All loans of this borrower: counted for the summary tiles, and listed when the filter is "All"
             $allRows = $loans->historyForBorrower((int) $borrower['borrower_id'], 'all');
+            $counts['all'] = count($allRows);
             foreach ($allRows as $row) {
+                $counts['renewed'] += (int) $row['renewal_count'] > 0 ? 1 : 0;
                 if ($row['status'] === 'Active')        { $counts['current']++; }
                 elseif ($row['status'] === 'Overdue')   { $counts['overdue']++; }
                 elseif ($row['status'] === 'Returned')  { $counts['returned']++; }
             }
+        }
+
+        // No borrower chosen yet: the list of borrowers, the one with the most recent issue first (filtered by the search, 10 a page)
+        $list      = [];
+        $listPager = null;
+        if (!$borrower) {
+            $listPager = paginate($borrowers->countWithLoanSummary($q), (int) ($_GET['page'] ?? 1), 10);
+            $list      = $borrowers->withLoanSummary($q, $listPager['perPage'], $listPager['offset']);
         }
 
         $this->view('staff/history', [
@@ -59,10 +71,13 @@ class HistoryController extends Controller
             'q'        => $q,
             'searched' => $q !== '' || $borrowerId > 0,
             'borrower' => $borrower,
-            'matches'  => count($matches) > 1 ? $matches : [],
+            'list'      => $list,
+            'listPager' => $listPager,
             'filters'  => self::FILTERS,
             'filter'   => $filter,
             'counts'   => $counts,
+            'maxRenewals' => Loan::MAX_RENEWALS,
+            'page'     => (int) ($_GET['page'] ?? 1),
             'rows'     => !$borrower ? [] : ($filter === 'all' ? $allRows : $loans->historyForBorrower((int) $borrower['borrower_id'], $filter)),
         ], 'staff');
     }

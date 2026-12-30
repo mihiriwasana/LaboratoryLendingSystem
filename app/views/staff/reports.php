@@ -12,7 +12,15 @@
  */
 $err   = $errors;
 $input = $type ? $types[$type][2] : '';
-$query = array_filter(['type' => $type, 'asof' => $asOf, 'from' => $from, 'to' => $to], fn($v) => $v !== '');
+// The chosen filters, kept in the search, page and export links (Due for return sends its dates as due_from / due_to)
+$query = $input === 'future'
+    ? ['type' => $type, 'due_from' => $from, 'due_to' => $to]
+    : array_filter(['type' => $type, 'asof' => $asOf, 'from' => $from, 'to' => $to, 'days' => $days ?: ''], fn($v) => $v !== '');
+$today   = date('Y-m-d');
+$dueFrom = $input === 'future' ? $from : $today;                                            // first visit: today ...
+$dueTo   = $input === 'future' ? $to : date('Y-m-d', strtotime('+' . Report::DUE_SOON_DAYS . ' days'));   // ... up to 3 days ahead
+$rFrom   = $input === 'range' ? $from : '';     // the ordinary From / To boxes get only a From / To report's own dates
+$rTo     = $input === 'range' ? $to : '';
 ?>
 <?php /* ===== 1. Heading + alert ===== */ ?>
 <h1 class="page-title">Reports</h1>
@@ -67,15 +75,41 @@ $group = $type ? $types[$type][0] : '';
          (the calendars block them, app.js keeps them in step, ReportController checks again) */ ?>
         <div class="col-sm-6 col-lg-2" data-report-input="range" <?= $input === 'range' ? '' : 'hidden' ?>>
             <label for="from" class="form-label">From</label>
-            <input type="date" class="form-control <?= isset($err['from']) ? 'is-invalid' : '' ?>" id="from" name="from" value="<?= e($from) ?>"
-                   max="<?= e($to !== '' && $to < date('Y-m-d') ? $to : date('Y-m-d')) ?>">
+            <input type="date" class="form-control <?= isset($err['from']) ? 'is-invalid' : '' ?>" id="from" name="from" value="<?= e($rFrom) ?>"
+                   max="<?= e($rTo !== '' && $rTo < date('Y-m-d') ? $rTo : date('Y-m-d')) ?>">
             <div class="invalid-feedback field-error"><?= e($err['from'] ?? '') ?></div>
         </div>
         <div class="col-sm-6 col-lg-2" data-report-input="range" <?= $input === 'range' ? '' : 'hidden' ?>>
             <label for="to" class="form-label">To</label>
-            <input type="date" class="form-control <?= isset($err['to']) ? 'is-invalid' : '' ?>" id="to" name="to" value="<?= e($to) ?>"
-                   min="<?= e($from) ?>" max="<?= date('Y-m-d') ?>">
+            <input type="date" class="form-control <?= isset($err['to']) ? 'is-invalid' : '' ?>" id="to" name="to" value="<?= e($rTo) ?>"
+                   min="<?= e($rFrom) ?>" max="<?= date('Y-m-d') ?>">
             <div class="invalid-feedback field-error"><?= e($err['to'] ?? '') ?></div>
+        </div>
+
+        <?php /* Due From / To (Due for return): today or later, To not before From (the calendars block them, app.js keeps
+         them in step, ReportController checks again) */ ?>
+        <div class="col-sm-6 col-lg-2" data-report-input="future" <?= $input === 'future' ? '' : 'hidden' ?>>
+            <label for="due-from" class="form-label">Due From</label>
+            <input type="date" class="form-control <?= isset($err['due_from']) ? 'is-invalid' : '' ?>" id="due-from" name="due_from"
+                   value="<?= e($dueFrom) ?>" min="<?= e($today) ?>">
+            <div class="invalid-feedback field-error"><?= e($err['due_from'] ?? '') ?></div>
+        </div>
+        <div class="col-sm-6 col-lg-2" data-report-input="future" <?= $input === 'future' ? '' : 'hidden' ?>>
+            <label for="due-to" class="form-label">Due To</label>
+            <input type="date" class="form-control <?= isset($err['due_to']) ? 'is-invalid' : '' ?>" id="due-to" name="due_to"
+                   value="<?= e($dueTo) ?>" min="<?= e(max($today, $dueFrom)) ?>">
+            <div class="invalid-feedback field-error"><?= e($err['due_to'] ?? '') ?></div>
+        </div>
+
+        <?php /* Days Overdue (Overdue report): all, or only items late more than 7 / 14 / 30 days */ ?>
+        <div class="col-sm-6 col-lg-2" data-report-input="days" <?= $input === 'days' ? '' : 'hidden' ?>>
+            <label for="days" class="form-label">Days Overdue</label>
+            <select class="form-select" id="days" name="days">
+                <option value="0" <?= $days === 0 ? 'selected' : '' ?>>All</option>
+                <?php foreach (Report::OVERDUE_DAYS as $n): ?>
+                    <option value="<?= $n ?>" <?= $days === $n ? 'selected' : '' ?>>More than <?= $n ?> days</option>
+                <?php endforeach; ?>
+            </select>
         </div>
 
         <div class="col-sm-6 col-lg-2 ms-auto">
@@ -121,7 +155,10 @@ $group = $type ? $types[$type][0] : '';
     <?php if ($report['tiles']): ?>
         <div class="report-tiles mb-3">
             <?php foreach ($report['tiles'] as $tile): ?>
-                <div class="report-tile"><strong><?= e((string) $tile['value']) ?></strong><span><?= e($tile['label']) ?></span></div>
+                <div class="report-tile<?= !empty($tile['alert']) ? ' is-alert' : '' ?>">
+                    <strong><?= e((string) $tile['value']) ?></strong><span><?= e($tile['label']) ?></span>
+                    <?php if (!empty($tile['sub'])): ?><small class="report-tile-sub"><?= e($tile['sub']) ?></small><?php endif; ?>
+                </div>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
@@ -138,7 +175,7 @@ $group = $type ? $types[$type][0] : '';
             <tbody>
             <?php if (!$report['rows']): ?>
                 <?php /* UC13 5a: nothing matched */ ?>
-                <tr><td colspan="<?= count($report['columns']) ?>" class="text-center text-muted py-4"><?= $q !== '' ? 'No rows match your search.' : 'No records match the selected report and dates.' ?></td></tr>
+                <tr><td colspan="<?= count($report['columns']) ?>" class="text-center text-muted py-4"><?= $q !== '' ? 'No rows match your search.' : 'No records match the selected report and filters.' ?></td></tr>
             <?php endif; ?>
             <?php foreach ($report['rows'] as $n => $row):
                 // Rows of other pages are hidden on screen but still printed
@@ -150,7 +187,7 @@ $group = $type ? $types[$type][0] : '';
                         <td class="<?= $report['columns'][$i]['align'] === 'center' ? 'text-center' : '' ?>">
                             <?php if (is_array($cell)): ?>
                                 <div class="fw-semibold"><?= e($cell['main']) ?></div>
-                                <div class="cell-sub"><?= e($cell['sub']) ?></div>
+                                <?php if ((string) $cell['sub'] !== ''): ?><div class="cell-sub"><?= e($cell['sub']) ?></div><?php endif; ?>
                             <?php else: ?>
                                 <?= e((string) $cell) ?>
                             <?php endif; ?>
@@ -159,6 +196,16 @@ $group = $type ? $types[$type][0] : '';
                 </tr>
             <?php endforeach; ?>
             </tbody>
+            <?php if (!empty($report['totals'])): ?>
+                <?php /* Total row (Loan summary): adds up the rows shown, on every page and on the printed copy */ ?>
+                <tfoot>
+                    <tr class="report-total">
+                        <?php foreach ($report['totals'] as $i => $cell): ?>
+                            <td class="<?= $report['columns'][$i]['align'] === 'center' ? 'text-center' : '' ?>"><?= e((string) $cell) ?></td>
+                        <?php endforeach; ?>
+                    </tr>
+                </tfoot>
+            <?php endif; ?>
         </table>
         <?php
         // Page numbers under the table (shared pager); hidden on the printed copy

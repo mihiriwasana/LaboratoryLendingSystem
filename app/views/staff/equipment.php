@@ -184,8 +184,7 @@ $err = $form['errors'];
             </div>
 
             <div class="modal-body">
-                <?php /* Section 1: what the item is */ ?>
-                <h3 class="form-section-title">Equipment Details</h3>
+                <?php /* Section 1: what the item is (no heading: the pop-up title already says Edit / Register Equipment) */ ?>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label for="equipment_code" class="form-label required">Equipment Code</label>
@@ -235,8 +234,7 @@ $err = $form['errors'];
                 </div>
 
                 <?php /* Section 2: units and loan period. Units: how many the lab owns, and how many of them are damaged (damaged units are never lent) */ ?>
-                <h3 class="form-section-title">Units and Loan Period</h3>
-                <div class="row g-3">
+                <div class="row g-3 mt-1">
                     <div class="col-md-4">
                         <label for="quantity" class="form-label required">Quantity (units)</label>
                         <input type="number" class="form-control <?= isset($err['quantity']) ? 'is-invalid' : '' ?>"
@@ -275,8 +273,7 @@ $err = $form['errors'];
                 <?php /* Section 3 (only when editing): read-only record details. app.js shows or hides this whole block.
                         Units now: a new item starts with every undamaged unit available. Registered By: "Not recorded" for older rows. */ ?>
                 <div class="<?= $isEdit ? '' : 'd-none' ?>" id="equipment-registered-wrap">
-                    <h3 class="form-section-title">Current Status</h3>
-                    <div class="row g-3">
+                    <div class="row g-3 mt-1">
                         <div class="col-md-6" id="equipment-availability-wrap">
                             <label for="availability_view" class="form-label">Units Now (set by the system)</label>
                             <input type="text" class="form-control" id="availability_view" disabled value="<?= e($form['in_use'] ?? '') ?>">

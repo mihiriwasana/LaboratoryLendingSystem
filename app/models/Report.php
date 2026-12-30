@@ -22,13 +22,16 @@ class Report
 {
     private PDO $db;
 
-    const DUE_SOON_DAYS = 3;       // "Due soon" = due from today up to this many days ahead
+    const DUE_SOON_DAYS = 3;       // "Due for return": when no dates are chosen, from today up to this many days ahead
     const MAX_ROWS      = 1000;    // safety limit for one report
     const LOW_USE_PCT   = 25;      // "Least used" = items in use less than this % of the time in the period (or never lent)
+    const OVERDUE_DAYS  = [7, 14, 30];   // "Days Overdue" choices of the Overdue report: more than this many days
 
     /* =====================================================================
      * SECTION 1: REPORT LIST - key => [group, label, input, description]
-     * input: 'asof' = one "As of" date, 'range' = optional From / To, 'none' = no dates (it is about now)
+     * input: 'asof' = one "As of" date, 'range' = optional From / To, 'none' = no dates (it is about now),
+     *        'days' = no dates, a Days Overdue choice instead (Overdue report),
+     *        'future' = From / To from today onwards (Due for return; empty = today up to DUE_SOON_DAYS ahead)
      * ===================================================================== */
     const TYPES = [
         'all_equipment'    => ['Equipment', 'All equipment',                    'none',  'Every item the lab has: total quantity, damaged, available now, condition and default loan days.'],
@@ -40,12 +43,12 @@ class Report
         'active_borrowers' => ['Borrowers', 'Active borrowers',                 'none',  'Borrowers who have equipment out now, with items borrowed, overdue items and the next due date.'],
         'top_borrowers'    => ['Borrowers', 'Most frequent borrowers',          'range', 'Borrowers who borrowed the most items in the period.'],
         'late_borrowers'   => ['Borrowers', 'Late returners',                   'range', 'Borrowers with items due in the period that are still overdue or were returned late.'],
-        'overdue_now'      => ['Loans',     'Overdue now',                      'none',  'Equipment not returned after the due date, with the borrower\'s contact number, to follow up.'],
-        'due_soon'         => ['Loans',     'Due soon',                         'none',  'Equipment due back from today up to ' . self::DUE_SOON_DAYS . ' days ahead.'],
+        'overdue_now'      => ['Loans',     'Overdue',                          'days',  'Equipment not returned after the due date, with the borrower\'s contact number, to follow up.'],
+        'due_soon'         => ['Loans',     'Due for return',                   'future', 'Equipment due back in the chosen period (today onwards), soonest first, to plan for the returns.'],
         'late_returns'     => ['Loans',     'Late returns',                     'range', 'Equipment returned after its due date in the period (by return date).'],
         'renewals'         => ['Loans',     'Renewals',                         'range', 'Loans renewed in the period: old and new due dates and who renewed them.'],
-        'period_summary'   => ['Summary',   'Loan summary for a period',        'range', 'Totals for the period: issued, returned, on time, late and renewed, then day by day.'],
-        'reservations'     => ['Summary',   'Reservations summary',             'range', 'Online reservations in the period: collected, cancelled, expired and the collection rate.'],
+        'period_summary'   => ['Summary',   'Loan summary for a period',        'range', 'The issues made in the period, one row each: items issued, returned (late), renewed and still out.'],
+        'reservations'     => ['Summary',   'Reservations summary',             'range', 'Units reserved online in the period, per item: collected, cancelled, expired and still waiting for pickup.'],
     ];
 
     // Search box of each report: what it searches (shown in the box) and which columns it looks in (0 = first column).
@@ -60,11 +63,11 @@ class Report
         'active_borrowers' => ['Search by borrower name, ID or contact number', [0, 1]],
         'top_borrowers'    => ['Search by borrower name or ID', [1]],
         'late_borrowers'   => ['Search by borrower name, ID or contact number', [0, 1]],
-        'overdue_now'      => ['Search by borrower, contact number or equipment', [0, 1, 2]],
-        'due_soon'         => ['Search by borrower, contact number or equipment', [0, 1, 2]],
-        'late_returns'     => ['Search by borrower name, ID or equipment', [0, 1]],
-        'renewals'         => ['Search by borrower, equipment or renewed by', [0, 1, 6]],
-        'period_summary'   => ['Search by day, e.g. 28 Dec', [0]],
+        'overdue_now'      => ['Search by loan no, borrower or equipment', [0, 1, 2, 3]],
+        'due_soon'         => ['Search by loan no, borrower or equipment', [0, 1, 2, 3]],
+        'late_returns'     => ['Search by loan no, borrower or equipment', [0, 1, 2]],
+        'renewals'         => ['Search by loan no, borrower or equipment', [0, 1, 2, 7]],
+        'period_summary'   => ['Search by issue no, borrower or date, e.g. 28 Dec', [0, 1, 2]],
         'reservations'     => ['Search by equipment name or code', [0]],
     ];
 
@@ -87,11 +90,12 @@ class Report
      * SECTION 2: RUN ONE REPORT + date helpers
      * ===================================================================== */
 
-    public function run(string $key, string $asOf, string $from, string $to): array
+    public function run(string $key, string $asOf, string $from, string $to, int $days = 0): array
     {
-        // $key is checked against TYPES by the controller, so only these fixed methods can run
+        // $key is checked against TYPES by the controller, so only these fixed methods can run.
+        // $days (Overdue report only): keep items more than this many days overdue; 0 = all.
         $method = 'r_' . $key;
-        $result = $this->$method($asOf, $from, $to) + ['tiles' => [], 'note' => ''];
+        $result = $this->$method($asOf, $from, $to, $days) + ['tiles' => [], 'note' => ''];
         $result['rows'] = array_slice($result['rows'], 0, self::MAX_ROWS);
         return $result;
     }
@@ -119,6 +123,13 @@ class Report
         return ['main' => $r['full_name'], 'sub' => $r['student_staff_id']];
     }
 
+    private static function loanNo(array $r): array
+    {
+        // Loan No cell: "Loan-061" (or "Loan-061 – 062" for a line with a Qty) with its Issue No under it
+        return ['main' => loan_nos(explode(',', (string) $r['loan_codes'])),
+                'sub'  => $r['batch_id'] ? batch_ref((int) $r['batch_id']) : ''];
+    }
+
     private static function item(array $r): array
     {
         // Equipment cell: name with the code under it
@@ -128,13 +139,6 @@ class Report
     private static function days(int $n): string
     {
         return $n . ($n === 1 ? ' day' : ' days');
-    }
-
-    private static function kept($avgDays): string
-    {
-        // Average time kept: "Same day" when the units came back on the day they were issued
-        $n = (int) round((float) $avgDays);
-        return $n === 0 ? 'Same day' : self::days($n);
     }
 
     private function usage(string $from, string $to): array
@@ -490,29 +494,31 @@ class Report
     // Group key for loan lines: same issue (or the loan alone), item and due date
     const LINE_GROUP = "IFNULL(l.batch_id, CONCAT('L', l.loan_id)), l.equipment_id, l.due_date";
 
-    private function r_overdue_now(string $asOf, string $from, string $to): array
+    private function r_overdue_now(string $asOf, string $from, string $to, int $days = 0): array
     {
+        // Every item past its due date and not returned; with a Days Overdue choice, only those late more than $days days
         $data = $this->rows(
             "SELECT b.full_name, b.student_staff_id, b.contact_number, e.name, e.equipment_code,
-                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id,
+                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id, GROUP_CONCAT(IFNULL(l.loan_code, CONCAT('Loan-', LPAD(l.loan_id, 3, '0'))) ORDER BY l.loan_id) AS loan_codes, MIN(l.batch_id) AS batch_id,
                     DATEDIFF(CURDATE(), l.due_date) AS days_over
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
              JOIN equipment e ON e.equipment_id = l.equipment_id
-             WHERE l.status IN ('Active', 'Overdue') AND l.due_date < CURDATE()
+             WHERE l.status IN ('Active', 'Overdue') AND l.due_date < CURDATE() AND DATEDIFF(CURDATE(), l.due_date) > ?
              GROUP BY " . self::LINE_GROUP . ", b.full_name, b.student_staff_id, b.contact_number, e.name, e.equipment_code
-             ORDER BY days_over DESC, b.full_name"
+             ORDER BY days_over DESC, b.full_name",
+            [max(0, $days)]
         );
         $rows = [];
         $units = 0;
         foreach ($data as $r) {
             $units += (int) $r['qty'];
-            $rows[] = ['cells' => [self::who($r), $r['contact_number'], self::item($r), (int) $r['qty'],
+            $rows[] = ['cells' => [self::loanNo($r), self::who($r), $r['contact_number'], self::item($r), (int) $r['qty'],
                                    fmt_due($r['due_date'], $r['issue_date']), self::days((int) $r['days_over'])],
                        'link' => 'staff/loan?id=' . (int) $r['loan_id']];
         }
         return [
-            'columns' => self::cols(['Borrower', 'Contact', 'Equipment', 'Qty:c', 'Due Date', 'Days Overdue:c']),
+            'columns' => self::cols(['Loan No', 'Borrower', 'Contact', 'Equipment', 'Qty:c', 'Due Date', 'Days Overdue:c']),
             'rows'    => $rows,
             'tiles'   => [['label' => 'Overdue items', 'value' => $units], ['label' => 'Borrowers', 'value' => count(array_unique(array_map(fn($r) => $r['student_staff_id'], $data)))]],
         ];
@@ -520,26 +526,28 @@ class Report
 
     private function r_due_soon(string $asOf, string $from, string $to): array
     {
+        // Not returned yet and due between $from and $to (both checked by the controller: today or later, To not before From)
         $data = $this->rows(
             "SELECT b.full_name, b.student_staff_id, b.contact_number, e.name, e.equipment_code,
-                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id,
+                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id, GROUP_CONCAT(IFNULL(l.loan_code, CONCAT('Loan-', LPAD(l.loan_id, 3, '0'))) ORDER BY l.loan_id) AS loan_codes, MIN(l.batch_id) AS batch_id,
                     DATEDIFF(l.due_date, CURDATE()) AS days_left
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
              JOIN equipment e ON e.equipment_id = l.equipment_id
-             WHERE l.status = 'Active' AND l.due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL " . self::DUE_SOON_DAYS . " DAY)
+             WHERE l.status = 'Active' AND l.due_date BETWEEN ? AND ?
              GROUP BY " . self::LINE_GROUP . ", b.full_name, b.student_staff_id, b.contact_number, e.name, e.equipment_code
-             ORDER BY l.due_date, b.full_name"
+             ORDER BY l.due_date, b.full_name",
+            [$from, $to]
         );
         $rows = [];
         foreach ($data as $r) {
             $left = (int) $r['days_left'];
-            $rows[] = ['cells' => [self::who($r), $r['contact_number'], self::item($r), (int) $r['qty'],
+            $rows[] = ['cells' => [self::loanNo($r), self::who($r), $r['contact_number'], self::item($r), (int) $r['qty'],
                                    fmt_due($r['due_date'], $r['issue_date']), $left === 0 ? 'Today' : ($left === 1 ? 'Tomorrow' : 'In ' . self::days($left))],
                        'link' => 'staff/loan?id=' . (int) $r['loan_id']];
         }
         return [
-            'columns' => self::cols(['Borrower', 'Contact', 'Equipment', 'Qty:c', 'Due Date', 'Due:c']),
+            'columns' => self::cols(['Loan No', 'Borrower', 'Contact', 'Equipment', 'Qty:c', 'Due Date', 'Due:c']),
             'rows'    => $rows,
         ];
     }
@@ -549,7 +557,7 @@ class Report
         [$range, $params] = $this->range('l.return_date', $from, $to);
         $data = $this->rows(
             "SELECT b.full_name, b.student_staff_id, e.name, e.equipment_code,
-                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, l.return_date, MIN(l.loan_id) AS loan_id,
+                    COUNT(*) AS qty, l.due_date, MIN(l.issue_date) AS issue_date, l.return_date, MIN(l.loan_id) AS loan_id, GROUP_CONCAT(IFNULL(l.loan_code, CONCAT('Loan-', LPAD(l.loan_id, 3, '0'))) ORDER BY l.loan_id) AS loan_codes, MIN(l.batch_id) AS batch_id,
                     DATEDIFF(DATE(l.return_date), l.due_date) AS days_late
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
@@ -561,12 +569,12 @@ class Report
         );
         $rows = [];
         foreach ($data as $r) {
-            $rows[] = ['cells' => [self::who($r), self::item($r), (int) $r['qty'], fmt_due($r['due_date'], $r['issue_date']),
+            $rows[] = ['cells' => [self::loanNo($r), self::who($r), self::item($r), (int) $r['qty'], fmt_due($r['due_date'], $r['issue_date']),
                                    fmt_date_time($r['return_date']), self::days((int) $r['days_late'])],
                        'link' => 'staff/loan?id=' . (int) $r['loan_id']];
         }
         return [
-            'columns' => self::cols(['Borrower', 'Equipment', 'Qty:c', 'Due Date', 'Returned On', 'Days Late:c']),
+            'columns' => self::cols(['Loan No', 'Borrower', 'Equipment', 'Qty:c', 'Due Date', 'Returned On', 'Days Late:c']),
             'rows'    => $rows,
             'note'    => 'Counted by return date.',
         ];
@@ -579,7 +587,7 @@ class Report
         $data = $this->rows(
             "SELECT b.full_name, b.student_staff_id, e.name, e.equipment_code, COUNT(*) AS qty,
                     rn.previous_due_date, rn.revised_due_date, rn.renewal_date, u.full_name AS renewed_by,
-                    MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id
+                    MIN(l.issue_date) AS issue_date, MIN(l.loan_id) AS loan_id, GROUP_CONCAT(IFNULL(l.loan_code, CONCAT('Loan-', LPAD(l.loan_id, 3, '0'))) ORDER BY l.loan_id) AS loan_codes, MIN(l.batch_id) AS batch_id
              FROM renewals rn
              JOIN loans l ON l.loan_id = rn.loan_id
              JOIN borrowers b ON b.borrower_id = l.borrower_id
@@ -593,12 +601,12 @@ class Report
         );
         $rows = [];
         foreach ($data as $r) {
-            $rows[] = ['cells' => [self::who($r), self::item($r), (int) $r['qty'], fmt_due($r['previous_due_date'], $r['issue_date']),
+            $rows[] = ['cells' => [self::loanNo($r), self::who($r), self::item($r), (int) $r['qty'], fmt_due($r['previous_due_date'], $r['issue_date']),
                                    fmt_due($r['revised_due_date'], $r['issue_date']), fmt_date_time($r['renewal_date']), $r['renewed_by']],
                        'link' => 'staff/loan?id=' . (int) $r['loan_id']];
         }
         return [
-            'columns' => self::cols(['Borrower', 'Equipment', 'Qty:c', 'Old Due Date', 'New Due Date', 'Renewed On', 'Renewed By']),
+            'columns' => self::cols(['Loan No', 'Borrower', 'Equipment', 'Qty:c', 'Old Due Date', 'New Due Date', 'Renewed On', 'Renewed By']),
             'rows'    => $rows,
             'note'    => 'Counted by renewal date.',
         ];
@@ -610,51 +618,61 @@ class Report
 
     private function r_period_summary(string $asOf, string $from, string $to): array
     {
-        [$ri, $pi] = $this->range('issue_date', $from, $to);
-        [$rr, $pr] = $this->range('return_date', $from, $to);
-        [$rn, $pn] = $this->range('renewal_date', $from, $to);
+        // One row per issue made in the period (an old loan without an Issue No is a row of its own), with what has
+        // happened to its items up to today: returned (late, damaged), renewed, still out. The boxes add up the same
+        // issues, so Issued = Returned + Still out.
+        [$ri, $pi] = $this->range('l.issue_date', $from, $to);
+        $data = $this->rows(
+            "SELECT MIN(l.batch_id) AS batch_id, MIN(l.loan_id) AS loan_id, MIN(l.issue_date) AS issue_date,
+                    b.full_name, b.student_staff_id,
+                    GROUP_CONCAT(IFNULL(l.loan_code, CONCAT('Loan-', LPAD(l.loan_id, 3, '0'))) ORDER BY l.loan_id) AS loan_codes,
+                    COUNT(*) AS items,
+                    SUM(l.status = 'Returned') AS returned,
+                    SUM(l.status = 'Returned' AND DATE(l.return_date) > l.due_date) AS late,
+                    SUM(l.status = 'Returned' AND l.return_condition = 'Damaged') AS damaged,
+                    SUM(l.status <> 'Returned') AS still_out,
+                    SUM(l.status <> 'Returned' AND l.due_date < CURDATE()) AS overdue,
+                    SUM(IFNULL(rc.n, 0)) AS renewed
+             FROM loans l
+             JOIN borrowers b ON b.borrower_id = l.borrower_id
+             LEFT JOIN (SELECT loan_id, COUNT(*) AS n FROM renewals GROUP BY loan_id) rc ON rc.loan_id = l.loan_id
+             WHERE 1 = 1 $ri
+             GROUP BY IFNULL(l.batch_id, CONCAT('L', l.loan_id)), b.borrower_id, b.full_name, b.student_staff_id
+             ORDER BY MIN(l.issue_date) DESC, MIN(l.loan_id) DESC",
+            $pi
+        );
 
-        $issued = $this->rows("SELECT COUNT(*) AS n, COUNT(DISTINCT borrower_id) AS borrowers FROM loans WHERE 1 = 1 $ri", $pi)[0];
-        $back   = $this->rows(
-            "SELECT COUNT(*) AS n, SUM(DATE(return_date) > due_date) AS late, AVG(DATEDIFF(return_date, issue_date)) AS avg_days,
-                    SUM(return_condition = 'Damaged') AS damaged
-             FROM loans WHERE return_date IS NOT NULL $rr", $pr)[0];
-        $renew  = (int) $this->rows("SELECT COUNT(*) AS n FROM renewals WHERE 1 = 1 $rn", $pn)[0]['n'];
-        $overdueNow = (int) $this->db->query("SELECT COUNT(*) FROM loans WHERE status IN ('Active', 'Overdue') AND due_date < CURDATE()")->fetchColumn();
-
-        $returned = (int) $back['n'];
-        $late     = (int) $back['late'];
-        $onTime   = $returned > 0 ? round(100 * ($returned - $late) / $returned) . '%' : '—';
-
-        // Day by day: only the days that had activity, newest first
-        $byDay = [];
-        foreach ($this->rows("SELECT DATE(issue_date) AS d, COUNT(*) AS n FROM loans WHERE 1 = 1 $ri GROUP BY DATE(issue_date)", $pi) as $r) { $byDay[$r['d']]['issued'] = (int) $r['n']; }
-        foreach ($this->rows("SELECT DATE(return_date) AS d, COUNT(*) AS n, SUM(DATE(return_date) > due_date) AS late FROM loans WHERE return_date IS NOT NULL $rr GROUP BY DATE(return_date)", $pr) as $r) {
-            $byDay[$r['d']]['returned'] = (int) $r['n'];
-            $byDay[$r['d']]['late']     = (int) $r['late'];
-        }
-        foreach ($this->rows("SELECT DATE(renewal_date) AS d, COUNT(*) AS n FROM renewals WHERE 1 = 1 $rn GROUP BY DATE(renewal_date)", $pn) as $r) { $byDay[$r['d']]['renewed'] = (int) $r['n']; }
-        krsort($byDay);
+        $sum  = ['items' => 0, 'returned' => 0, 'late' => 0, 'damaged' => 0, 'renewed' => 0, 'still_out' => 0, 'overdue' => 0];
         $rows = [];
-        foreach ($byDay as $d => $v) {
-            $rows[] = ['cells' => [date('D j M Y', strtotime($d)), $v['issued'] ?? 0, $v['returned'] ?? 0, $v['late'] ?? 0, $v['renewed'] ?? 0]];
+        foreach ($data as $r) {
+            foreach ($sum as $k => $v) { $sum[$k] += (int) $r[$k]; }
+            $codes  = loan_nos(explode(',', (string) $r['loan_codes']));
+            $rows[] = ['cells' => [
+                           $r['batch_id'] ? ['main' => batch_ref((int) $r['batch_id']), 'sub' => $codes] : ['main' => $codes, 'sub' => 'No Issue No'],
+                           self::who($r), fmt_date_time($r['issue_date']),
+                           (int) $r['items'], (int) $r['returned'], (int) $r['late'], (int) $r['renewed'], (int) $r['still_out']],
+                       'link' => 'staff/loan?id=' . (int) $r['loan_id']];
         }
+        $issues    = count($data);
+        $borrowers = count(array_unique(array_column($data, 'student_staff_id')));
+        $onTime    = $sum['returned'] - $sum['late'];
+        $plural    = fn(int $n, string $word) => $n . ' ' . $word . ($n === 1 ? '' : 's');
 
         return [
-            'columns' => self::cols(['Day', 'Issued:c', 'Returned:c', 'Returned Late:c', 'Renewed:c']),
+            'columns' => self::cols(['Issue No', 'Borrower', 'Issued On', 'Items:c', 'Returned:c', 'Late:c', 'Renewed:c', 'Still Out:c']),
             'rows'    => $rows,
+            'total'   => [3, 4, 5, 6, 7],          // columns added up in the Total row (ReportController)
             'tiles'   => [
-                ['label' => 'Units issued',       'value' => (int) $issued['n']],
-                ['label' => 'Different borrowers', 'value' => (int) $issued['borrowers']],
-                ['label' => 'Units returned',     'value' => $returned],
-                ['label' => 'Returned on time',   'value' => $onTime],
-                ['label' => 'Returned late',      'value' => $late],
-                ['label' => 'Returned damaged',   'value' => (int) $back['damaged']],
-                ['label' => 'Renewals',           'value' => $renew],
-                ['label' => 'Avg. time kept',     'value' => $back['avg_days'] === null ? '—' : self::kept($back['avg_days'])],
-                ['label' => 'Overdue now',        'value' => $overdueNow],
+                ['label' => 'Issued',   'value' => $sum['items'],
+                 'sub'   => 'in ' . $plural($issues, 'issue') . ' to ' . $plural($borrowers, 'borrower')],
+                ['label' => 'Returned', 'value' => $sum['returned'],
+                 'sub'   => $onTime . ' on time · ' . $sum['late'] . ' late · ' . $sum['damaged'] . ' damaged'],
+                ['label' => 'Renewed',  'value' => $sum['renewed']],
+                ['label' => 'Still out', 'value' => $sum['still_out'],
+                 'sub'   => $sum['overdue'] . ' overdue', 'alert' => $sum['overdue'] > 0],
             ],
-            'note'    => 'Issued is counted by issue date, returned by return date, renewals by renewal date. Overdue now is as of today.',
+            'note'    => 'Counts the items issued in the period and what has happened to them up to today. Late = returned after the due date. '
+                       . 'Renewed = number of renewals.',
         ];
     }
 
@@ -662,7 +680,7 @@ class Report
     {
         [$range, $params] = $this->range('r.reserved_at', $from, $to);
         $data = $this->rows(
-            "SELECT e.equipment_code, e.name, COUNT(*) AS total,
+            "SELECT e.equipment_code, e.name, COUNT(*) AS total, GROUP_CONCAT(DISTINCT r.borrower_id) AS students,
                     SUM(r.status = 'Collected') AS collected, SUM(r.status = 'Cancelled') AS cancelled,
                     SUM(r.status = 'Expired') AS expired, SUM(r.status = 'Reserved') AS open_now
              FROM reservations r JOIN equipment e ON e.equipment_id = r.equipment_id
@@ -671,25 +689,33 @@ class Report
              ORDER BY total DESC, e.name",
             $params
         );
-        $sum  = ['total' => 0, 'collected' => 0, 'cancelled' => 0, 'expired' => 0, 'open_now' => 0];
-        $rows = [];
+        // One row per item; the four boxes add up: Reserved = Collected + Not collected (cancelled, expired) + Still reserved
+        $sum      = ['total' => 0, 'collected' => 0, 'cancelled' => 0, 'expired' => 0, 'open_now' => 0];
+        $students = [];
+        $rows     = [];
         foreach ($data as $r) {
             foreach ($sum as $k => $v) { $sum[$k] += (int) $r[$k]; }
+            $students = array_merge($students, explode(',', (string) $r['students']));
             $rows[] = ['cells' => [self::item($r), (int) $r['total'], (int) $r['collected'], (int) $r['cancelled'], (int) $r['expired'], (int) $r['open_now']]];
         }
-        // Collection rate: of the reservations that are finished (not still open), how many were collected
-        $closed = $sum['total'] - $sum['open_now'];
+        $students = count(array_unique($students));
+        $closed   = $sum['total'] - $sum['open_now'];       // finished = collected, cancelled or expired (not still waiting)
         return [
-            'columns' => self::cols(['Equipment', 'Units Reserved:c', 'Collected:c', 'Cancelled:c', 'Expired (not collected):c', 'Still Reserved:c']),
+            'columns' => self::cols(['Equipment', 'Reserved:c', 'Collected:c', 'Cancelled:c', 'Expired:c', 'Still Reserved:c']),
             'rows'    => $rows,
+            'total'   => [1, 2, 3, 4, 5],          // columns added up in the Total row (ReportController)
             'tiles'   => [
-                ['label' => 'Units reserved',  'value' => $sum['total']],
-                ['label' => 'Collected',       'value' => $sum['collected']],
-                ['label' => 'Cancelled',       'value' => $sum['cancelled']],
-                ['label' => 'Expired',         'value' => $sum['expired']],
-                ['label' => 'Collection rate', 'value' => $closed > 0 ? round(100 * $sum['collected'] / $closed) . '%' : '—'],
+                ['label' => 'Reserved',       'value' => $sum['total'],
+                 'sub'   => 'by ' . $students . ($students === 1 ? ' student' : ' students')],
+                ['label' => 'Collected',      'value' => $sum['collected'],
+                 'sub'   => $closed > 0 ? round(100 * $sum['collected'] / $closed) . '% of the finished ones' : 'none finished yet'],
+                ['label' => 'Not collected',  'value' => $sum['cancelled'] + $sum['expired'],
+                 'sub'   => $sum['cancelled'] . ' cancelled · ' . $sum['expired'] . ' expired'],
+                ['label' => 'Still reserved', 'value' => $sum['open_now'],
+                 'sub'   => 'waiting for pickup'],
             ],
-            'note'    => 'Counted by the date the units were reserved. Collection rate = collected out of the finished reservations (not the ones still reserved).',
+            'note'    => 'Counted by the date the units were reserved. Expired = not collected by the collect-by time. '
+                       . 'Finished = collected, cancelled or expired (not the ones still waiting).',
         ];
     }
 }

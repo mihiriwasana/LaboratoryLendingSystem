@@ -217,23 +217,46 @@ class Reservation
                          IF(r.status = 'Reserved', r.borrower_id, NULL),
                          IF(r.status = 'Reserved', r.collect_by, NULL), MIN(r.reserved_at) DESC";
 
-    public function listForStudent(int $borrowerId, string $status = '', string $from = '', string $to = ''): array
+    private function studentWhere(int $borrowerId, string $status, string $from, string $to): array
     {
-        // My Reservations page (grouped lines): reserved ones first (soonest deadline first), then the rest, newest first (last 30)
-        // Optional filters: one status, and a Reserved On date range (From / To, both inclusive)
+        // My Reservations filters: one status, and a Reserved On date range (From / To, both inclusive)
         $where  = 'r.borrower_id = ?';
         $params = [$borrowerId];
         if ($status !== '') { $where .= ' AND r.status = ?';            $params[] = $status; }
         if ($from !== '')   { $where .= ' AND DATE(r.reserved_at) >= ?'; $params[] = $from; }
         if ($to !== '')     { $where .= ' AND DATE(r.reserved_at) <= ?'; $params[] = $to; }
+        return [$where, $params];
+    }
+
+    public function countForStudent(int $borrowerId, string $status = '', string $from = '', string $to = ''): int
+    {
+        // Number of grouped lines My Reservations would show with these filters (for the page numbers)
+        [$where, $params] = $this->studentWhere($borrowerId, $status, $from, $to);
         $stmt = $this->db->prepare(
-            'SELECT ' . self::LINE_SQL . ', e.equipment_code, e.name, e.category
+            'SELECT COUNT(*) FROM (
+                 SELECT 1 FROM reservations r
+                 JOIN equipment e ON e.equipment_id = r.equipment_id
+                 WHERE ' . $where . '
+                 GROUP BY ' . self::GROUP_SQL . ', e.equipment_code, e.name, e.category
+             ) t'
+        );
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function listForStudent(int $borrowerId, string $status = '', string $from = '', string $to = '', int $limit = 10, int $offset = 0): array
+    {
+        // My Reservations page (grouped lines): reserved ones first (soonest deadline first), then the rest, newest first
+        // One page of lines at a time ($limit lines from $offset)
+        [$where, $params] = $this->studentWhere($borrowerId, $status, $from, $to);
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::LINE_SQL . ', MIN(r.loan_id) AS loan_id, e.equipment_code, e.name, e.category
              FROM reservations r
              JOIN equipment e ON e.equipment_id = r.equipment_id
              WHERE ' . $where . '
              GROUP BY ' . self::GROUP_SQL . ', e.equipment_code, e.name, e.category
              ' . self::LINE_ORDER . '
-             LIMIT 30'
+             LIMIT ' . max(1, $limit) . ' OFFSET ' . max(0, $offset)
         );
         $stmt->execute($params);
         return $stmt->fetchAll();

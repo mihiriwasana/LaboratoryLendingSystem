@@ -220,13 +220,14 @@ class LoanController extends Controller
 
         $text = "Dear " . $slip['borrower_name'] . ",\n\nThe following equipment was issued to you (" . $slip['issue_ref'] . ", " . $slip['issued_at'] . "):\n\n";
         foreach ($slip['lines'] as $it) {
-            $text .= '- ' . $it['equipment_name'] . ' (' . $it['equipment_code'] . '), Qty ' . $it['qty'] . ', due ' . fmt_due($it['due_date'], $it['issue_date']) . "\n";
+            $text .= '- ' . loan_nos($it['loan_refs']) . ': ' . $it['equipment_name'] . ' (' . $it['equipment_code'] . '), Qty ' . $it['qty'] . ', due ' . fmt_due($it['due_date'], $it['issue_date']) . "\n";
         }
         $text .= 'Total: ' . $slip['total_units'] . ($slip['total_units'] === 1 ? ' unit' : ' units') . "\n";
         $text .= "\nPlease return each item to the laboratory on or before its due date.\n\nUniversity Laboratory";
 
-        $problem = Mailer::send($to, $slip['borrower_name'], 'Equipment issued: ' . $slip['issue_ref'], $text, $html);
-        return $problem === null ? ' A receipt was emailed to ' . $to . '.' : ' The receipt email could not be sent.';
+        // Sent after the page has reached the browser (Mailer::later), so issuing is not slowed down by the mail server
+        Mailer::later($to, $slip['borrower_name'], 'Issue Receipt: Laboratory Equipment – ' . $slip['issue_ref'], $text, $html);
+        return ' A receipt is being emailed to ' . $to . '.';
     }
 
     /* =====================================================================
@@ -359,8 +360,9 @@ class LoanController extends Controller
         if (!$errors) {
             $problem = $loans->processReturnMany($ids, $returnDate, $condition);
             if ($problem === null) {
-                $n = count($ids);
-                flash('success', $n === 1 ? 'Equipment returned successfully.' : $n . ' items returned successfully.');
+                $n    = count($ids);
+                $note = LoanEmail::returnReceipt($ids, Auth::user()) ?? '';      // the borrower's return receipt (one email)
+                flash('success', ($n === 1 ? 'Equipment returned successfully.' : $n . ' items returned successfully.') . $note);
                 $this->redirect('staff/loan?id=' . $loanId);
             }
             $errors['general'] = $problem;       // e.g. the loan was already returned
@@ -437,6 +439,7 @@ class LoanController extends Controller
         if ($problem !== null) {
             $this->json(409, ['success' => false, 'message' => $problem]);     // e.g. already returned
         }
+        LoanEmail::returnReceipt([$loanId], Auth::user());                // the borrower's return receipt, the same as the page
         $this->json(200, [
             'success' => true,
             'message' => 'Equipment returned successfully.',
@@ -468,13 +471,14 @@ class LoanController extends Controller
         }
 
         $loans   = new Loan();
+        $before  = $loans->findDetails($loanId);       // the due date before the renewal, for the email
         $problem = $loans->renew($loanId, (int) Auth::user()['id']);
 
         if ($problem !== null) {
             flash('error', $problem);
         } else {
-            $loan = $loans->findDetails($loanId);       // UC08 step 8: show the new due date and renewals used
-            flash('success', 'Equipment renewed successfully.');
+            $note = $before ? (LoanEmail::renewalConfirmation([$loanId => $before['due_date']], Auth::user()) ?? '') : '';
+            flash('success', 'Equipment renewed successfully.' . $note);
         }
         $this->redirect('staff/loan?id=' . $loanId);
     }
@@ -502,6 +506,7 @@ class LoanController extends Controller
 
         $renewed = 0;
         $skipped = [];                                  // reason => number of units
+        $prevDue = [];                                  // loan_id => due date before the renewal (for the email)
         foreach ($items as $it) {
             if ($it['status'] === 'Returned') {
                 continue;                               // already back: not part of Renew All
@@ -509,6 +514,7 @@ class LoanController extends Controller
             $problem = $loans->renewBlockReason($it) ?? $loans->renew((int) $it['loan_id'], (int) Auth::user()['id']);
             if ($problem === null) {
                 $renewed++;
+                $prevDue[(int) $it['loan_id']] = $it['due_date'];
             } else {
                 $reason = preg_replace('/^Renewal failed\. /', '', $problem);
                 $skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
@@ -518,6 +524,9 @@ class LoanController extends Controller
         $notes = '';
         foreach ($skipped as $reason => $n) {
             $notes .= ' ' . $n . ($n === 1 ? ' unit' : ' units') . ' could not be renewed: ' . $reason;
+        }
+        if ($renewed > 0) {
+            $notes .= LoanEmail::renewalConfirmation($prevDue, Auth::user()) ?? '';   // ONE confirmation email for all renewed units
         }
         if ($renewed === 0) {
             flash('error', 'Renewal failed. None of these items could be renewed. ' . implode(' ', array_keys($skipped)));

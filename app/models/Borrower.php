@@ -128,6 +128,44 @@ class Borrower
         return $stmt->fetchAll();
     }
     
+    /* Borrower History page, before a borrower is chosen: every borrower with a summary of their loans,
+       the one with the most recent issue first (borrowers with no loans at the end). $term filters by name or student/staff ID. */
+
+    public function countWithLoanSummary(string $term = ''): int
+    {
+        // How many borrowers the list has (for the page numbers)
+        $like = '%' . $term . '%';
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM borrowers b WHERE b.full_name LIKE ? OR b.student_staff_id LIKE ?');
+        $stmt->execute([$like, $like]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function withLoanSummary(string $term, int $limit, int $offset): array
+    {
+        // One row per borrower: loan counts (units), the latest issue date and the Issue No / Loan No of that latest loan
+        $like = '%' . $term . '%';
+        $stmt = $this->db->prepare(
+            "SELECT b.borrower_id, b.student_staff_id, b.full_name, b.email, b.contact_number,
+                    COUNT(l.loan_id)                       AS total,
+                    COALESCE(SUM(l.status = 'Active'), 0)   AS active,
+                    COALESCE(SUM(l.status = 'Overdue'), 0)  AS overdue,
+                    COALESCE(SUM(l.status = 'Returned'), 0) AS returned,
+                    MAX(l.issue_date)                      AS last_issue,
+                    (SELECT l2.batch_id FROM loans l2 WHERE l2.borrower_id = b.borrower_id
+                      ORDER BY l2.issue_date DESC, l2.loan_id DESC LIMIT 1) AS last_batch,
+                    (SELECT l2.loan_code FROM loans l2 WHERE l2.borrower_id = b.borrower_id
+                      ORDER BY l2.issue_date DESC, l2.loan_id DESC LIMIT 1) AS last_loan_code
+             FROM borrowers b
+             LEFT JOIN loans l ON l.borrower_id = b.borrower_id
+             WHERE b.full_name LIKE ? OR b.student_staff_id LIKE ?
+             GROUP BY b.borrower_id, b.student_staff_id, b.full_name, b.email, b.contact_number
+             ORDER BY MAX(l.issue_date) IS NULL, MAX(l.issue_date) DESC, b.full_name
+             LIMIT " . max(1, $limit) . ' OFFSET ' . max(0, $offset)
+        );
+        $stmt->execute([$like, $like]);
+        return $stmt->fetchAll();
+    }
+
     /* =====================================================================
      * SECTION 2: STUDENT ACCOUNTS  (used by AuthController and StudentAuthController)
      * A student logs in with the email and password stored in their borrowers row.

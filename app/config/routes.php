@@ -28,6 +28,7 @@ $router->get('student/home',      'StudentAuthController@home');
 // ===== STUDENT RESERVATIONS (StudentReservationController) - reserve online, My Reservations, cancel =====
 $router->post('student/reserve',              'StudentReservationController@reserve');
 $router->get('student/reservations',          'StudentReservationController@index');
+$router->get('student/loans',                 'StudentLoanController@index');
 $router->post('student/reservations/cancel',  'StudentReservationController@cancel');
 
 // ===== ADMIN PAGE (AdminController) - Manage Staff Accounts =====

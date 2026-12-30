@@ -548,18 +548,32 @@ label.required::after {
 .cell-phone .action-icon { width: .85em; height: .85em; margin-right: .25rem; vertical-align: -.08em; }
 /* Loans to Follow Up (staff dashboard): same fixed column widths in both tabs */
 .loan-table { table-layout: fixed; min-width: 800px; }
-.loan-table th:nth-child(1) { width: 22%; }
-.loan-table th:nth-child(2) { width: 25%; }
-.loan-table th:nth-child(3) { width: 21%; }
-.loan-table th:nth-child(4) { width: 17%; }
-.loan-table th:nth-child(5) { width: 15%; }
+.loan-table > thead th:nth-child(1) { width: 22%; }
+.loan-table > thead th:nth-child(2) { width: 25%; }
+.loan-table > thead th:nth-child(3) { width: 21%; }
+.loan-table > thead th:nth-child(4) { width: 17%; }
+.loan-table > thead th:nth-child(5) { width: 15%; }
+/* One row per borrower: click the row (arrow, like My Loans) to show the loans under it */
+.loan-table tr.follow-row { cursor: pointer; }
+.loan-table tr.follow-row:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: -2px; }
+.loan-table tr.follow-row .issue-chevron { margin-right: .45rem; color: var(--brand-teal-dark); transition: transform .15s; }
+.loan-table tr.follow-row[aria-expanded="true"] .issue-chevron { transform: rotate(90deg); }
+.table-card td a.follow-name { color: var(--brand-heading); text-decoration: none; }
+.table-card td a.follow-name:hover { color: var(--brand-teal-dark); text-decoration: underline; }
+.loan-table tr.follow-detail > td { background: #f6faf9; padding: .5rem 1rem .75rem 2rem; }
+.follow-items { background: transparent; font-size: .9rem; }
+.follow-items th { font-weight: 600; color: #5d6a6c; background: transparent; border-bottom-color: #dfe6e7; }
+.follow-items td { background: transparent; }
 /* Count on each tab and the label under the due date */
 /* Count badge inside the Overdue / Due in N Days tabs: a small round number */
 .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem;
              margin-left: .5rem; padding: 0 .45rem; border-radius: 999px; font-size: .78rem; font-weight: 700; line-height: 1; vertical-align: middle; }
 .tab-count.count-overdue { background: #fbe3e1; color: #a52a1f; }
 .tab-count.count-duesoon { background: #fbefd5; color: #8a5a00; }
+/* Small note inside a tab, e.g. Due Soon "today & tomorrow" */
+.tab-hint { margin-left: .35rem; font-size: .75rem; font-weight: 400; opacity: .8; }
 .filter-pill.active .tab-count { background: #fff; }
+.filter-pill.active .tab-count:not(.count-overdue):not(.count-duesoon) { color: var(--brand-teal-dark); }
 .due-pill { margin-top: .25rem; padding: .1rem .6rem; font-size: .8rem; }
 .btn-soft, .table-card a.btn-soft { background: #e3efed; color: var(--brand-heading); border: 0; font-weight: 500; text-decoration: none !important; }
 .btn-soft:hover, .table-card a.btn-soft:hover { background: #d3e6e3; color: var(--brand-heading); text-decoration: none !important; }
@@ -699,6 +713,28 @@ button.link-inline:hover { color: var(--brand-teal); }
 .res-table .res-student td { background: #f3f8f8; border-top: 2px solid #d5e3e4; padding-top: .55rem; padding-bottom: .55rem; }
 .res-table tbody tr.res-student:first-child td { border-top: 0; }
 .res-table .res-line td:first-child { padding-left: 1.75rem; }
+/* My Loans / Borrower History: click an Issue heading to show or hide its loans */
+.loan-issue-table .issue-head { cursor: pointer; }
+/* Fixed column widths, so the columns do not move when an issue is opened or closed */
+.loan-issue-table { table-layout: fixed; }
+.loan-issue-table th:nth-child(1) { width: 24%; }
+.loan-issue-table th:nth-child(2) { width: 6%; }
+.loan-issue-table th:nth-child(3), .loan-issue-table th:nth-child(4) { width: 18%; }
+.loan-issue-table th:nth-child(5) { width: 11%; }
+.loan-issue-table th:nth-child(6) { width: 17%; }
+.loan-issue-table th:nth-child(7) { width: 6%; }
+.loan-issue-table td .btn { white-space: nowrap; }
+.loan-issue-table tr.loan-focus td { background: #fff3c4 !important; transition: background .6s; }
+.loan-issue-table tr td { transition: background .6s; }
+.view-loan-link { color: var(--brand-teal-dark); text-decoration: none; display: inline-flex; vertical-align: middle; }
+.view-loan-link:hover { color: var(--brand-teal); }
+.modal-section-title { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7678;
+                       margin: 0 0 .5rem; padding-bottom: .3rem; border-bottom: 1px solid #e3e8e8; }
+.view-loan-link svg { width: 18px; height: 18px; }
+.loan-issue-table .issue-head:hover td { background: #e8f2f2; }
+.loan-issue-table .issue-head:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: -2px; }
+.loan-issue-table .issue-chevron { margin-right: .35rem; vertical-align: -2px; color: var(--brand-teal-dark); transition: transform .15s; }
+.loan-issue-table .issue-head[aria-expanded="true"] .issue-chevron { transform: rotate(90deg); }
 .res-today { display: inline-block; margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px;
              font-size: .75rem; font-weight: 600; background: #fde2e1; color: #a12622; }
 .res-table .res-student a.btn-brand { color: #fff; text-decoration: none !important; padding: .3rem .9rem; font-weight: 600; }
@@ -714,11 +750,17 @@ button.link-inline:hover { color: var(--brand-teal); }
 .report-search input[type="search"] { width: 340px; max-width: 100%; }
 #report-form.was-validated .form-select:valid, #report-form.was-validated .form-control:valid { border-color: #dee2e6; background-image: none; box-shadow: none; }
 #report-form.was-validated .form-select:valid { background-image: var(--bs-form-select-bg-img); }
-.report-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem; }
+.report-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .75rem; }
 .report-tile { background: #fff; border: 1px solid #dfe6e7; border-top: 3px solid var(--brand-teal); border-radius: .6rem;
                padding: .4rem .85rem; display: flex; flex-direction: column; }
 .report-tile strong { font-size: 1.3rem; font-weight: 700; color: var(--brand-heading); line-height: 1.2; }
+.report-tile.is-alert { border-top-color: #b42318; }
+.report-tile.is-alert strong { color: #b42318; }
 .report-tile span { font-size: .82rem; font-weight: 600; color: #5f6b6d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Small detail line under a box, e.g. "12 on time · 18 late · 2 damaged" */
+.report-tile-sub { font-size: .78rem; color: #5f6b6d; margin-top: .1rem; }
+/* Total row under a report table (Loan summary) */
+.report-table tfoot .report-total td { font-weight: 700; background: #f1f4f4; border-top: 2px solid #c9d3d4; }
 
 /* Print: only the report (no menu, top bar, filters or buttons) */
 @media print {
@@ -730,3 +772,10 @@ button.link-inline:hover { color: var(--brand-teal); }
     .report-table tr { break-inside: avoid; }
     .report-tile { break-inside: avoid; }
 }
+
+/* Loan Details: Return All / Renew All and the Return / Renew buttons on each row are all one size,
+   dark or grey (turned off), so they line up in two columns */
+.btn.loan-action-btn { width: 7.25rem; padding: .3rem .5rem; font-size: .875rem; line-height: 1.5; border-radius: 6px; }
+/* Loan Details table: Loan No, dates, renewals and status stay on one line; only the Equipment name may wrap */
+.loan-items-table th, .loan-items-table td { white-space: nowrap; }
+.loan-items-table td:nth-child(2) { white-space: normal; }

@@ -23,6 +23,7 @@
         $menu = [
             'equipment'    => ['Equipment', 'student/home', '<path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>'],
             'reservations' => ['My Reservations', 'student/reservations', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M9 15l2 2 4-4"/>'],
+            'loans'        => ['My Loans', 'student/loans', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
         ];
         ?>
         <nav class="sidebar-nav">

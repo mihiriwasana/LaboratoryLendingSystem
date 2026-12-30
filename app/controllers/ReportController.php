@@ -15,13 +15,16 @@ class ReportController extends Controller
 
     private function filters(): array
     {
-        // Returns [report key, as-of date, from, to, errors]. The key must be one of Report::TYPES.
+        // Returns [report key, as-of date, from, to, errors, days overdue]. The key must be one of Report::TYPES.
         $t     = $_GET['type'] ?? '';
         $type  = (is_string($t) && isset(Report::TYPES[$t])) ? $t : '';
         $asOf  = trim((string) ($_GET['asof'] ?? ''));
         $from  = trim((string) ($_GET['from'] ?? ''));
         $to    = trim((string) ($_GET['to'] ?? ''));
         $input = $type ? Report::TYPES[$type][2] : '';
+        // Days Overdue (Overdue report): only one of the fixed choices, anything else = all
+        $d     = (int) ($_GET['days'] ?? 0);
+        $days  = ($input === 'days' && in_array($d, Report::OVERDUE_DAYS, true)) ? $d : 0;
 
         $errors = [];
         if ($type === '') {
@@ -53,18 +56,40 @@ class ReportController extends Controller
                 $errors['to'] = 'End date cannot be earlier than the start date.';     // UC13 4a
             }
         }
+        if ($input === 'future') {
+            // Due for return: From / To from today onwards (own boxes, due_from / due_to). Empty = today up to 3 days ahead.
+            $today = date('Y-m-d');
+            $from  = trim((string) ($_GET['due_from'] ?? '')) ?: $today;
+            $to    = trim((string) ($_GET['due_to'] ?? '')) ?: date('Y-m-d', strtotime('+' . Report::DUE_SOON_DAYS . ' days'));
+            if (!$valid($from)) {
+                $errors['due_from'] = 'Please enter a valid date.';
+            } elseif ($from < $today) {
+                $errors['due_from'] = 'Please choose today or a later date. Items due earlier are in the Overdue report.';
+            }
+            if (!$valid($to)) {
+                $errors['due_to'] = 'Please enter a valid date.';
+            } elseif (!isset($errors['due_from']) && $to < $from) {
+                $errors['due_to'] = 'End date cannot be earlier than the start date.';
+            }
+        }
         // Dates a report does not use are dropped, so they do not show in the title or the file
         if ($input !== 'asof')  { $asOf = ''; }
-        if ($input !== 'range') { $from = $to = ''; }
-        return [$type, $asOf, $from, $to, $errors];
+        if ($input !== 'range' && $input !== 'future') { $from = $to = ''; }
+        return [$type, $asOf, $from, $to, $errors, $days];
     }
 
-    private static function period(string $type, string $asOf, string $from, string $to): string
+    private static function period(string $type, string $asOf, string $from, string $to, int $days = 0): string
     {
         // The dates line under the report title, e.g. "1 Dec 2026 to 31 Dec 2026"
         $input = Report::TYPES[$type][2];
         if ($input === 'asof') {
             return 'As of ' . fmt_date($asOf);
+        }
+        if ($input === 'future') {
+            return $from === $to ? 'Due on ' . fmt_date($from) : 'Due from ' . fmt_date($from) . ' to ' . fmt_date($to);
+        }
+        if ($input === 'days') {
+            return 'As of today, ' . fmt_date(date('Y-m-d')) . ($days > 0 ? ' · More than ' . $days . ' days overdue' : '');
         }
         if ($input === 'none') {
             return 'As of today, ' . fmt_date(date('Y-m-d'));
@@ -96,6 +121,21 @@ class ReportController extends Controller
         }));
     }
 
+    private static function totals(array $report): ?array
+    {
+        // Total row (reports that list columns in 'total'): the sum of those columns over the rows shown, so it also
+        // matches a search. Returns the cells, with "Total" in the first column, or null.
+        if (empty($report['total'])) {
+            return null;
+        }
+        $cells = array_fill(0, count($report['columns']), '');
+        $cells[0] = 'Total';
+        foreach ($report['total'] as $i) {
+            $cells[$i] = array_sum(array_map(fn($row) => (int) $row['cells'][$i], $report['rows']));
+        }
+        return $cells;
+    }
+
     /* =====================================================================
      * REPORTS PAGE
      * ===================================================================== */
@@ -107,7 +147,7 @@ class ReportController extends Controller
         $this->requireRole(User::ROLE_STAFF);
 
         $generated = isset($_GET['type']);               // false on the first visit: only the filters are shown
-        [$type, $asOf, $from, $to, $errors] = $this->filters();
+        [$type, $asOf, $from, $to, $errors, $days] = $this->filters();
         if (!$generated) {
             $errors = [];
         }
@@ -117,9 +157,10 @@ class ReportController extends Controller
         $pager  = null;
         if ($generated && !$errors) {
             (new Loan())->refreshoverdueStatus();         // so overdue figures are up to date (FR18)
-            $report = (new Report())->run($type, $asOf, $from, $to);
-            $report['period'] = self::period($type, $asOf, $from, $to);
+            $report = (new Report())->run($type, $asOf, $from, $to, $days);
+            $report['period'] = self::period($type, $asOf, $from, $to, $days);
             $report['rows']   = self::search($type, $report['rows'], $q);
+            $report['totals'] = $report['rows'] ? self::totals($report) : null;
             $pager = paginate(count($report['rows']), (int) ($_GET['page'] ?? 1), self::PER_PAGE);
         }
 
@@ -134,6 +175,7 @@ class ReportController extends Controller
             'asOf'    => $asOf,
             'from'    => $from,
             'to'      => $to,
+            'days'    => $days,
             'errors'  => $errors,
             'q'       => $q,
             'report'  => $report,
@@ -150,13 +192,13 @@ class ReportController extends Controller
     {
         $this->requireRole(User::ROLE_STAFF);
 
-        [$type, $asOf, $from, $to, $errors] = $this->filters();
+        [$type, $asOf, $from, $to, $errors, $days] = $this->filters();
         if ($errors) {
             flash('error', 'The report could not be exported. ' . reset($errors));
             $this->redirect('staff/reports');
         }
         (new Loan())->refreshoverdueStatus();
-        $report = (new Report())->run($type, $asOf, $from, $to);
+        $report = (new Report())->run($type, $asOf, $from, $to, $days);
         $q      = trim((string) ($_GET['q'] ?? ''));
         $report['rows'] = self::search($type, $report['rows'], $q);   // the file has the same rows as the screen
 
@@ -169,7 +211,7 @@ class ReportController extends Controller
         // Title lines, then the summary figures (if any), then the table
         $user = Auth::user();
         fputcsv($out, [Report::TYPES[$type][1]]);
-        fputcsv($out, [self::period($type, $asOf, $from, $to)]);
+        fputcsv($out, [self::period($type, $asOf, $from, $to, $days)]);
         fputcsv($out, ['Generated ' . date('j M Y, g:i A') . ' by ' . ($user['name'] ?? '')]);
         if ($q !== '') {
             fputcsv($out, ['Search: ' . $q]);
@@ -177,14 +219,17 @@ class ReportController extends Controller
         fputcsv($out, []);
         if ($report['tiles']) {
             foreach ($report['tiles'] as $tile) {
-                fputcsv($out, [$tile['label'], $tile['value']]);
+                fputcsv($out, array_merge([$tile['label'], $tile['value']], isset($tile['sub']) ? [$tile['sub']] : []));
             }
             fputcsv($out, []);
         }
         fputcsv($out, array_column($report['columns'], 'label'));
         foreach ($report['rows'] as $row) {
             // A two-line cell (name + code) becomes "Microscope (EQ-001)"
-            fputcsv($out, array_map(fn($c) => is_array($c) ? $c['main'] . ' (' . $c['sub'] . ')' : $c, $row['cells']));
+            fputcsv($out, array_map(fn($c) => is_array($c) ? $c['main'] . ((string) $c['sub'] !== '' ? ' (' . $c['sub'] . ')' : '') : $c, $row['cells']));
+        }
+        if ($report['rows'] && ($totals = self::totals($report))) {
+            fputcsv($out, $totals);
         }
         if ($report['note'] !== '') {
             fputcsv($out, []);

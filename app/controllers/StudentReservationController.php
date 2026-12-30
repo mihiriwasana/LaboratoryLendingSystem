@@ -52,11 +52,13 @@ class StudentReservationController extends Controller
         }
 
         $model = new Reservation();
+        $pager = paginate($model->countForStudent((int) $student['id'], $status, $from, $to), (int) ($_GET['page'] ?? 1));
         $this->view('student/reservations', [
             'title'        => 'My Reservations',
             'active'       => 'reservations',
             'student'      => $student,
-            'reservations' => $model->listForStudent((int) $student['id'], $status, $from, $to),
+            'reservations' => $model->listForStudent((int) $student['id'], $status, $from, $to, $pager['perPage'], $pager['offset']),
+            'pager'        => $pager,
             'reservedNow'  => $model->reservedCountForStudent((int) $student['id']),
             'statuses'     => $statuses,
             'status'       => $status,
