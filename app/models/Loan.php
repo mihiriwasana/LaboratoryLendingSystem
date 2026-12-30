@@ -318,12 +318,13 @@ public function countByStatus(string $status): int
             "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
                     e.name AS equipment_name, e.equipment_code, e.default_loan_days,
                     e.condition_status AS equipment_condition,
-                    u.full_name AS issued_by_name,
+                    u.full_name AS issued_by_name, rb.full_name AS returned_by_name,
                     DATEDIFF(CURDATE(), l.due_date) AS days_overdue
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
              JOIN equipment e ON e.equipment_id = l.equipment_id
              JOIN users u ON u.user_id = l.issued_by
+             LEFT JOIN users rb ON rb.user_id = l.returned_by
              WHERE l.loan_id = ?"
         );
         $stmt->execute([$loanId]);
@@ -337,12 +338,13 @@ public function countByStatus(string $status): int
             "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
                     e.name AS equipment_name, e.equipment_code, e.default_loan_days,
                     e.condition_status AS equipment_condition,
-                    u.full_name AS issued_by_name,
+                    u.full_name AS issued_by_name, rb.full_name AS returned_by_name,
                     DATEDIFF(CURDATE(), l.due_date) AS days_overdue
              FROM loans l
              JOIN borrowers b ON b.borrower_id = l.borrower_id
              JOIN equipment e ON e.equipment_id = l.equipment_id
              JOIN users u ON u.user_id = l.issued_by
+             LEFT JOIN users rb ON rb.user_id = l.returned_by
              WHERE l.batch_id = ?
              ORDER BY l.loan_id"
         );
@@ -400,13 +402,13 @@ public function countByStatus(string $status): int
         return null;
     }
 
-    public function processReturn(int $loanId, string $returnDate, string $condition): ?string
+    public function processReturn(int $loanId, string $returnDate, string $condition, int $staffId): ?string
     {
         // Return one item (the Return button on one row)
-        return $this->processReturnMany([$loanId], $returnDate, $condition);
+        return $this->processReturnMany([$loanId], $returnDate, $condition, $staffId);
     }
 
-    public function processReturnMany(array $loanIds, string $returnDate, string $condition): ?string
+    public function processReturnMany(array $loanIds, string $returnDate, string $condition, int $staffId): ?string
     {
         // FR12/FR13/NFR09: close the loans (one item, or several items of the same issue) as ONE transaction:
         // either every item is returned, or none is. Returns null when saved, or a plain-language error message.
@@ -417,7 +419,7 @@ public function countByStatus(string $status): int
         $this->db->beginTransaction();
         try {
             $lock   = $this->db->prepare('SELECT equipment_id, issue_date, status FROM loans WHERE loan_id = ? FOR UPDATE');
-            $close  = $this->db->prepare("UPDATE loans SET status = 'Returned', return_date = ?, return_condition = ? WHERE loan_id = ?");
+            $close  = $this->db->prepare("UPDATE loans SET status = 'Returned', return_date = ?, return_condition = ?, returned_by = ? WHERE loan_id = ?");
             $damage = $this->db->prepare('UPDATE equipment SET damaged_qty = LEAST(quantity, damaged_qty + 1) WHERE equipment_id = ?');
             $when   = $returnDate . ' ' . date('H:i:s');
 
@@ -440,8 +442,8 @@ public function countByStatus(string $status): int
                     return 'Return failed. Return date cannot be earlier than the issue date.';   // UC07 3a
                 }
 
-                // FR13: loan becomes Returned, with the return date and the condition it came back in
-                $close->execute([$when, $condition, $loanId]);
+                // FR13: loan becomes Returned, with the return date, the condition it came back in and the staff member who received it
+                $close->execute([$when, $condition, $staffId, $loanId]);
 
                 // FR08/FR13 + UC07 4a: closing the loan frees the unit by itself (availability is worked out from open loans).
                 // A unit that comes back Damaged is added to the item's damaged count, so it is not lent again until repaired.

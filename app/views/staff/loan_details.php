@@ -106,7 +106,7 @@ $renewable = array_values(array_filter($open, fn($it) => !$it['renew_block'])); 
                 <td>
                     <?php if ($isReturned): ?>
                         <div><?= e(fmt_date_time($it['return_date'])) ?></div>
-                        <div class="cell-sub"><?= e($it['return_condition']) ?></div>
+                        <div class="cell-sub"><?= e($it['return_condition']) ?> &middot; received by <?= e($it['returned_by_name'] ?? 'Not recorded') ?></div>
                     <?php else: ?>&mdash;<?php endif; ?>
                 </td>
                 <td><span class="status-pill <?= $pillClass ?>"><?= e($pillText) ?></span></td>

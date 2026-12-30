@@ -61,11 +61,13 @@ CREATE TABLE loans (
     due_date          DATE NOT NULL,
     return_date       DATETIME NULL,           -- date and time of the return
     return_condition  ENUM('Good', 'Fair', 'Damaged') NULL,
+    returned_by       INT NULL,                -- staff member who received the return (NULL while on loan)
     renewal_count     TINYINT NOT NULL DEFAULT 0,
     status            ENUM('Active', 'Overdue', 'Returned') NOT NULL DEFAULT 'Active',
     CONSTRAINT fk_loans_borrower  FOREIGN KEY (borrower_id)  REFERENCES borrowers (borrower_id),
     CONSTRAINT fk_loans_equipment FOREIGN KEY (equipment_id) REFERENCES equipment (equipment_id),
     CONSTRAINT fk_loans_issued_by FOREIGN KEY (issued_by)    REFERENCES users (user_id),
+    CONSTRAINT fk_loans_returned_by FOREIGN KEY (returned_by) REFERENCES users (user_id),
     CONSTRAINT fk_loans_batch     FOREIGN KEY (batch_id)     REFERENCES issue_batches (batch_id),
     CONSTRAINT chk_loans_due_date      CHECK (due_date >= DATE(issue_date)),
     CONSTRAINT chk_loans_return_date   CHECK (return_date IS NULL OR DATE(return_date) >= DATE(issue_date)),

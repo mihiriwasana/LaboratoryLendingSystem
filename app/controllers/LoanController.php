@@ -358,7 +358,7 @@ class LoanController extends Controller
         }
 
         if (!$errors) {
-            $problem = $loans->processReturnMany($ids, $returnDate, $condition);
+            $problem = $loans->processReturnMany($ids, $returnDate, $condition, (int) Auth::user()['id']);
             if ($problem === null) {
                 $n    = count($ids);
                 $note = LoanEmail::returnReceipt($ids, Auth::user()) ?? '';      // the borrower's return receipt (one email)
@@ -435,7 +435,7 @@ class LoanController extends Controller
             $this->json(422, ['success' => false, 'message' => 'Validation failed.', 'errors' => $errors]);
         }
 
-        $problem = $loans->processReturn($loanId, $returnDate, $condition);
+        $problem = $loans->processReturn($loanId, $returnDate, $condition, (int) Auth::user()['id']);
         if ($problem !== null) {
             $this->json(409, ['success' => false, 'message' => $problem]);     // e.g. already returned
         }
