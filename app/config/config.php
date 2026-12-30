@@ -18,6 +18,9 @@ define('BASE_URL', rtrim($base, '/'));
 
 date_default_timezone_set('Asia/Colombo');
 
-// Show errors while developing - turn off before deployment
-ini_set('display_errors', '1');
+// Errors are logged, never shown on screen; users see a friendly page instead (see ErrorHandler)
 error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+require_once dirname(__DIR__) . '/core/ErrorHandler.php';
+ErrorHandler::register();
