@@ -224,10 +224,18 @@ $openTab = (!$overdueLoans && $dueSoonLoans) ? 'duesoon' : 'overdue';
                     $r       = null;
                     if ($rs) {
                         $sent = array_column($rs, 'last_sent');
+                        // The newest attempt and the newest Sent email across the row's loans, each with who sent it
+                        $byTry  = array_values($rs);
+                        usort($byTry, fn($a, $b) => strcmp((string) $b['last_try'], (string) $a['last_try']));
+                        $bySent = array_values(array_filter($rs, fn($x) => !empty($x['last_sent'])));
+                        usort($bySent, fn($a, $b) => strcmp((string) $b['last_sent'], (string) $a['last_sent']));
+                        $allSent = count(array_filter($sent)) === count($rs);
                         $r = [
-                            'last_try'   => max(array_column($rs, 'last_try')),
-                            'last_sent'  => count(array_filter($sent)) === count($rs) ? max($sent) : null,
-                            'sent_count' => 1,
+                            'last_try'     => $byTry[0]['last_try'],
+                            'last_try_by'  => $byTry[0]['last_try_by'] ?? null,
+                            'last_sent'    => $allSent ? $bySent[0]['last_sent'] : null,
+                            'last_sent_by' => $allSent ? ($bySent[0]['last_sent_by'] ?? null) : null,
+                            'sent_count'   => 1,
                         ];
                     }
                     $partly    = $r && $r['last_sent'] && count($rs) < $count;      // some items of the row were never reminded

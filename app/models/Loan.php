@@ -100,7 +100,7 @@ public function countByStatus(string $status): int
     {
         // Every unit the borrower still has (Active or Overdue), same columns as findDetails: the reminder email lists them by Issue No
         $stmt = $this->db->prepare(
-            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
+            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email, b.is_active AS borrower_active,
                     e.name AS equipment_name, e.equipment_code,
                     DATEDIFF(CURDATE(), l.due_date) AS days_overdue
              FROM loans l
@@ -160,10 +160,18 @@ public function countByStatus(string $status): int
         $this->db->beginTransaction();
         try {
             // Per-borrower limit: units they already hold plus the new ones (the borrower row is locked so two staff cannot both pass)
-            $this->db->prepare('SELECT borrower_id FROM borrowers WHERE borrower_id = ? FOR UPDATE')->execute([$borrowerId]);
-            if ($this->activeCountForBorrower($borrowerId) + $units > self::MAX_LOANS_PER_BORROWER) {
+            $lock = $this->db->prepare('SELECT is_active FROM borrowers WHERE borrower_id = ? FOR UPDATE');
+            $lock->execute([$borrowerId]);
+            $active = $lock->fetchColumn();                       // false = no such borrower (left to the checks below, as before)
+            if ($active !== false && (int) $active === 0) {      // Inactive borrower: no new loans (their current loans are not touched)
                 $this->db->rollBack();
-                return 'Issue failed. A borrower can have at most ' . self::MAX_LOANS_PER_BORROWER . ' items on loan.';
+                return 'Issue failed. This borrower is inactive. Activate them on the Borrowers page first.';
+            }
+            $held = $this->activeCountForBorrower($borrowerId);
+            if ($held + $units > self::MAX_LOANS_PER_BORROWER) {
+                $this->db->rollBack();
+                return 'Issue failed. A borrower can have at most ' . self::MAX_LOANS_PER_BORROWER . ' items on loan. This borrower already has '
+                     . $held . ', so ' . max(0, self::MAX_LOANS_PER_BORROWER - $held) . ' more can be issued.';
             }
 
             // One batch for everything issued in this action ("Issue-004")
@@ -315,7 +323,7 @@ public function countByStatus(string $status): int
     {
         // One loan with its borrower, equipment, issuing staff member and days overdue (Loan Details summary)
         $stmt = $this->db->prepare(
-            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
+            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email, b.is_active AS borrower_active,
                     e.name AS equipment_name, e.equipment_code, e.default_loan_days,
                     e.condition_status AS equipment_condition,
                     u.full_name AS issued_by_name, rb.full_name AS returned_by_name,
@@ -335,7 +343,7 @@ public function countByStatus(string $status): int
     {
         // Every loan issued in the same action (Loan Details lists them as the equipment rows), same columns as findDetails
         $stmt = $this->db->prepare(
-            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email,
+            "SELECT l.*, b.full_name AS borrower_name, b.student_staff_id, b.email AS borrower_email, b.is_active AS borrower_active,
                     e.name AS equipment_name, e.equipment_code, e.default_loan_days,
                     e.condition_status AS equipment_condition,
                     u.full_name AS issued_by_name, rb.full_name AS returned_by_name,
@@ -392,6 +400,10 @@ public function countByStatus(string $status): int
         // FR14/FR15: why this loan cannot be renewed (null = it can be renewed)
         if ($loan['status'] === 'Returned') {
             return 'This equipment has already been returned.';
+        }
+        // Inactive borrower: no more time on equipment (it can still be returned). A row without this field is not blocked
+        if (isset($loan['borrower_active']) && (int) $loan['borrower_active'] === 0) {
+            return 'This borrower is inactive. Activate them first, or return the item.';
         }
         if ($loan['status'] === 'Overdue' || $loan['due_date'] < date('Y-m-d')) {
             return 'Overdue equipment cannot be renewed.';
@@ -470,8 +482,9 @@ public function countByStatus(string $status): int
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare(
-                'SELECT l.status, l.due_date, l.renewal_count, e.default_loan_days
+                'SELECT l.status, l.due_date, l.renewal_count, e.default_loan_days, b.is_active AS borrower_active
                  FROM loans l JOIN equipment e ON e.equipment_id = l.equipment_id
+                 JOIN borrowers b ON b.borrower_id = l.borrower_id
                  WHERE l.loan_id = ? FOR UPDATE'
             );
             $stmt->execute([$loanId]);

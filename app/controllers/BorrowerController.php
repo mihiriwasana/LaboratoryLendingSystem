@@ -22,9 +22,10 @@ class BorrowerController extends Controller
         $model  = new Borrower();
         $search = trim($_GET['q'] ?? '');
         $page   = (int) ($_GET['page'] ?? 1);   // which page of results (1 = first)
+        $status = in_array($_GET['status'] ?? '', ['active', 'inactive'], true) ? $_GET['status'] : '';   // '' = all borrowers
 
         // Pagination: count the matching rows, then fetch only this page's rows
-        $total = $model->countSearch($search);
+        $total = $model->countSearch($search, $status);
         $pager = paginate($total, $page, self::PER_PAGE);
 
         // Default: form closed
@@ -40,7 +41,8 @@ class BorrowerController extends Controller
                 $form = ['open' => true, 'id' => (int) $b['borrower_id'],
                          'student_id' => $b['student_staff_id'], 'name' => $b['full_name'],
                          'email' => $b['email'], 'contact' => (string) $b['contact_number'], 'errors' => [],
-                         'registered_by' => $b['registered_by_name'] ?? ''];
+                         'registered_by' => borrower_registered($b),
+                         'updated' => last_updated($b['updated_by_name'] ?? null, $b['updated_at'] ?? null)];
             }
         }
 
@@ -49,9 +51,10 @@ class BorrowerController extends Controller
             'crumb'     => 'Borrowers',
             'active'    => 'borrowers',
             'user'      => Auth::user(),
-            'borrowers' => $model->search($search, $pager['perPage'], $pager['offset']),
+            'borrowers' => $model->search($search, $pager['perPage'], $pager['offset'], $status),
             'pager'     => $pager,
             'search'    => $search,
+            'status'    => $status,
             'form'      => $form,
             'success'   => flash('success'),
             'error'     => flash('error'),
@@ -103,15 +106,18 @@ class BorrowerController extends Controller
 
         // ---- on errors: redisplay the form with what was typed ----
         if ($errors) {
+            $existing = $id > 0 ? $model->findById($id) : null;   // keep the read-only record details in the reopened Edit pop-up
             $this->index(['open' => true, 'id' => $id, 'student_id' => $studentId, 'name' => $name,
-                          'email' => $email, 'contact' => $contact, 'errors' => $errors]);
+                          'email' => $email, 'contact' => $contact, 'errors' => $errors,
+                          'registered_by' => $existing ? borrower_registered($existing) : '',
+                          'updated' => last_updated($existing['updated_by_name'] ?? null, $existing['updated_at'] ?? null)]);
             return;
         }
 
         // ---- save ----
        // $contact = $contact === '' ? null : $contact;   // contact number is optional
         if ($id > 0) {
-            $model->update($id, $studentId, $name, $email, $contact);
+            $model->update($id, $studentId, $name, $email, $contact, (int) Auth::user()['id']);   // remember who edited the borrower
             flash('success', 'Borrower updated successfully.');
         } else {
             $model->create($studentId, $name, $email, $contact, (int) Auth::user()['id']);   // remember who registered the borrower
@@ -146,6 +152,40 @@ class BorrowerController extends Controller
             $model->delete((int) $borrower['borrower_id']);
             flash('success', 'Borrower deleted successfully.');
         }
+        $this->redirect('staff/borrowers');
+    }
+
+    /* =====================================================================
+     * MANAGE BORROWERS PAGE - activate / deactivate
+     * ===================================================================== */
+
+    public function toggleStatus(): void
+    {
+        // Flip a borrower between Active and Inactive. Inactive borrowers cannot get new loans, reserve or log in;
+        // the loans they already have stay as they are (they must still be returned, and reminders still go out)
+        $this->requireRole(User::ROLE_STAFF);
+        if (!verify_csrf()) {
+            flash('error', 'Your session has expired. Please try again.');
+            $this->redirect('staff/borrowers');
+        }
+
+        $model    = new Borrower();
+        $borrower = $model->findById((int) ($_POST['borrower_id'] ?? 0));
+
+        if (!$borrower) {
+            flash('error', 'That borrower could not be found.');
+            $this->redirect('staff/borrowers');
+        }
+
+        $activate = !(int) $borrower['is_active'];
+        // Reserved equipment would stay blocked for a borrower who can no longer collect it
+        if (!$activate && (new Reservation())->activeCountForStudent((int) $borrower['borrower_id']) > 0) {
+            flash('error', 'Deactivate failed. This borrower has equipment reserved. Cancel the reservations first.');
+            $this->redirect('staff/borrowers');
+        }
+
+        $model->setActive((int) $borrower['borrower_id'], $activate, (int) Auth::user()['id']);   // remember who changed it
+        flash('success', $activate ? 'Borrower activated successfully.' : 'Borrower deactivated successfully.');
         $this->redirect('staff/borrowers');
     }
 }

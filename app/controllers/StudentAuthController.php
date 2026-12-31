@@ -83,6 +83,9 @@ class StudentAuthController extends Controller
         if (!$borrower) {
             $this->fail('student/setup', 'We could not find that student ID. If you are new, please register.');
         }
+        if (!(int) $borrower['is_active']) {
+            $this->fail('student/setup', 'Your account is inactive. Please contact the laboratory.');
+        }
         if ($borrower['password_hash']) {
             $this->fail('student/setup', 'You already have an account. Log in with your email, or use "Forgot password?" on the login page.');
         }
@@ -123,6 +126,9 @@ class StudentAuthController extends Controller
         $borrower = $valid ? (new Borrower())->findByEmail($email) : null;
         if (!$borrower) {
             $this->fail('forgot-password', 'We could not find an account with that email. New students can register below.');
+        }
+        if (!(int) $borrower['is_active']) {
+            $this->fail('forgot-password', 'Your account is inactive. Please contact the laboratory.');
         }
         // A borrower who never set a password can use this too: it works the same as "Already registered at the lab?"
         $this->sendCode($borrower['email'], $borrower['full_name'], ['mode' => 'reset', 'borrower_id' => (int) $borrower['borrower_id']], 'forgot-password');
@@ -238,6 +244,9 @@ class StudentAuthController extends Controller
         $borrower = $model->findById($borrowerId);
         if (!$borrower) {
             return ['Your record could not be found. Please contact the laboratory.', 0];
+        }
+        if (!(int) $borrower['is_active']) {      // checked again: staff may have deactivated them while the code was on its way
+            return ['Your account is inactive. Please contact the laboratory.', 0];
         }
         if ($firstTime && $borrower['password_hash']) {
             return ['You already have an account. Log in with your email, or use "Forgot password?".', 0];

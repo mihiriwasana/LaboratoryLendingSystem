@@ -52,7 +52,8 @@ class EquipmentController extends Controller
                 $form = ['open' => true, 'id' => (int) $e['equipment_id'], 'code' => $e['equipment_code'],
                          'name' => $e['name'], 'category' => $e['category'], 'quantity' => (string) $e['quantity'],
                          'damaged' => (string) $e['damaged_qty'], 'condition' => $e['condition_status'],
-                         'days' => (string) $e['default_loan_days'], 'errors' => [], 'registered_by' => $e['registered_by_name'] ?? ''];
+                         'days' => (string) $e['default_loan_days'], 'errors' => [], 'registered_by' => equipment_registered($e),
+                         'updated' => last_updated($e['updated_by_name'] ?? null, $e['updated_at'] ?? null)];
             }
         }
         // Edit form: show the units that are out now (read-only, worked out by the system)
@@ -166,7 +167,8 @@ class EquipmentController extends Controller
         // ---- on errors: redisplay the form with what was typed ----
         $typed = ['open' => true, 'id' => $id, 'code' => $code, 'name' => $name, 'category' => $category, 'quantity' => $quantityRaw,
                   'damaged' => $damagedRaw, 'condition' => $condition, 'days' => $daysRaw, 'errors' => $errors,
-                  'registered_by' => $existing['registered_by_name'] ?? ''];
+                  'registered_by' => $existing ? equipment_registered($existing) : '',
+                  'updated' => last_updated($existing['updated_by_name'] ?? null, $existing['updated_at'] ?? null)];
         if ($errors) {
             $this->index($typed);
             return;
@@ -187,7 +189,7 @@ class EquipmentController extends Controller
 
         // ---- save ----
         if ($id > 0) {
-            $model->update($id, $code, $name, $category, $quantity, $damaged, $condition, $days);
+            $model->update($id, $code, $name, $category, $quantity, $damaged, $condition, $days, (int) Auth::user()['id']);   // remember who edited the item
             flash('success', 'Equipment updated successfully.');
         } else {
             $model->create($code, $name, $category, $quantity, $damaged, $condition, $days, (int) Auth::user()['id']);   // remember who registered the item
@@ -243,7 +245,7 @@ class EquipmentController extends Controller
 
         if (!$item) {
             flash('error', 'That equipment item could not be found.');
-        } elseif (!$model->markRepaired((int) $item['equipment_id'])) {
+        } elseif (!$model->markRepaired((int) $item['equipment_id'], (int) Auth::user()['id'])) {
             flash('error', 'This item has no damaged units.');
         } else {
             flash('success', '1 unit of ' . $item['name'] . ' was marked as repaired and can be lent again.');

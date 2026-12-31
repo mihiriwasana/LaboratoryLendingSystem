@@ -19,7 +19,7 @@ class LoanEmail
 
     /**
      * @param int[] $loanIds the loans that were just returned (one issue)
-     * @return string|null   null when sent; otherwise a short note for the staff member's message
+     * @return string|null   a short note for the staff member's message (" A return receipt is being emailed to ..."); null = nothing to say
      */
     public static function returnReceipt(array $loanIds, ?array $staff): ?string
     {
@@ -85,12 +85,12 @@ class LoanEmail
         }
         $html .= self::close();
 
-        return self::sendAndLog($done, self::RETURN, $staff, $email, $first['borrower_name'], $subject, $text, $html);
+        return self::sendAndLog($done, self::RETURN, $staff, $email, $first['borrower_name'], $subject, $text, $html, 'A return receipt');
     }
 
     /**
      * @param array $previousDue loan_id => due date before the renewal, for the loans that were just renewed (one issue)
-     * @return string|null       null when sent; otherwise a short note for the staff member's message
+     * @return string|null       a short note for the staff member's message (" A renewal confirmation is being emailed to ..."); null = nothing to say
      */
     public static function renewalConfirmation(array $previousDue, ?array $staff): ?string
     {
@@ -142,7 +142,7 @@ class LoanEmail
               . '<p>Please return each item on or before its new due date.</p>'
               . self::close();
 
-        return self::sendAndLog($done, self::RENEWAL, $staff, $email, $first['borrower_name'], $subject, $text, $html);
+        return self::sendAndLog($done, self::RENEWAL, $staff, $email, $first['borrower_name'], $subject, $text, $html, 'A renewal confirmation');
     }
 
     /* ---------- shared pieces ---------- */
@@ -209,7 +209,7 @@ class LoanEmail
         return '<p>Thank you,<br>University Laboratory</p></div>';
     }
 
-    private static function sendAndLog(array $loans, string $type, ?array $staff, string $email, string $name, string $subject, string $text, string $html): ?string
+    private static function sendAndLog(array $loans, string $type, ?array $staff, string $email, string $name, string $subject, string $text, string $html, string $what): string
     {
         // The email is sent after the page has reached the browser (Mailer::later), so the return / renewal is not slowed down.
         // A failed email shows as "Failed" on the Notifications page.
@@ -225,6 +225,7 @@ class LoanEmail
                 error_log('Activity email log skipped: ' . $e->getMessage());
             }
         });
-        return null;
+        // Shown in the Success pop-up, the same way as the issue receipt and the reminder ("... is being emailed to name@...")
+        return ' ' . $what . ' is being emailed to ' . $email . '.';
     }
 }

@@ -49,8 +49,13 @@ class LoanController extends Controller
             'today'     => date('Y-m-d'),
             'form'      => $form,
             'maxItems'  => Loan::MAX_ITEMS_PER_ISSUE,
+            'maxLoans'  => Loan::MAX_LOANS_PER_BORROWER,
+            // Items the chosen borrower holds now, so the page can stop the selection at their limit (0 when no borrower yet)
+            'borrowerHeld' => $form['borrower_id'] > 0 ? (new Loan())->activeCountForBorrower((int) $form['borrower_id']) : 0,
             // Warning when the chosen borrower already has overdue loans (shown again after a failed save)
             'borrowerOverdue' => $form['borrower_id'] > 0 ? (new Loan())->overdueCountForBorrower((int) $form['borrower_id']) : 0,
+            // Inactive borrower chosen (shown again after a failed save): the page blocks the equipment selection
+            'borrowerInactive' => $form['borrower_id'] > 0 && !(new Borrower())->isActive((int) $form['borrower_id']),
             'slipBatch' => (int) flash('slip_batch'),            // set after an issue: the Print Slip button
             'success'   => flash('success'),
             'error'     => flash('error'),

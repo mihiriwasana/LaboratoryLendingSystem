@@ -259,6 +259,22 @@ if (statusModal) {
             : 'Are you sure you want to activate this user?';
     });
 }
+    // Borrowers page: Activate / Deactivate pop-up (same pattern as the staff one above)
+const borrowerStatusModal = document.getElementById('borrowerStatusModal');
+if (borrowerStatusModal) {
+    borrowerStatusModal.addEventListener('show.bs.modal', function (event) {
+        const trigger = event.relatedTarget;
+        const deactivating = trigger.dataset.active === '1';
+        const verb = deactivating ? 'Deactivate' : 'Activate';
+
+        document.getElementById('borrower-status-id').value = trigger.dataset.id;
+        document.getElementById('borrower-status-title').textContent = verb;
+        document.getElementById('borrower-status-submit').textContent = verb;
+        document.getElementById('borrower-status-message').textContent = deactivating
+            ? 'Deactivate ' + trigger.dataset.name + '? They will not be able to borrow, reserve or log in. Items they already have on loan must still be returned.'
+            : 'Activate ' + trigger.dataset.name + '? They will be able to borrow, reserve and log in again.';
+    });
+}
     // ===== SECTION 4: MANAGE EQUIPMENT PAGE =====
     // Category / availability drop-downs apply the filter as soon as they change
     document.querySelectorAll('select[data-auto-submit], input[type="date"][data-auto-submit]').forEach(function (select) {
@@ -337,7 +353,27 @@ if (statusModal) {
         const itemWrap   = document.getElementById('item-list-wrap');           // the "Selected Equipment" block
         const itemList   = document.getElementById('item-list');                // one row per chosen item
         const dueError   = document.getElementById('due-error');
-        const maxItems   = parseInt(issueForm.dataset.maxItems, 10) || 5;       // most items in one issue (set by the server)
+        const perIssue   = parseInt(issueForm.dataset.maxItems, 10) || 5;       // most units in one issue (Loan::MAX_ITEMS_PER_ISSUE)
+        const maxLoans   = parseInt(issueForm.dataset.maxLoans, 10) || 5;       // most items one borrower can hold (Loan::MAX_LOANS_PER_BORROWER)
+        let held         = parseInt(issueForm.dataset.held, 10) || 0;           // items the chosen borrower holds now (0 = no borrower yet)
+        let overdueHeld  = parseInt(issueForm.dataset.overdue, 10) || 0;        // how many of those are overdue (for the borrower notice)
+        let inactive     = issueForm.dataset.inactive === '1';                  // the chosen borrower is Inactive: nothing can be issued
+        const maxItems   = function () {
+            // Units that can be chosen now: 5 per issue, but never more than the borrower's free allowance (5 minus what they hold).
+            // An inactive borrower can take nothing. The server checks all of this again when the issue is saved.
+            if (inactive) return 0;
+            return Math.max(0, Math.min(perIssue, maxLoans - held));
+        };
+        const atBorrowerLimit = function () { return inactive || held >= maxLoans; };   // the borrower cannot take anything more
+        const plural = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
+        const limitMessage = function () {
+            // Red message under the equipment when the units chosen are more than allowed: the borrower's limit or the one for a single issue
+            if (held > 0 && maxLoans - held < perIssue) {
+                return 'This borrower can take only ' + plural(maxItems(), 'more unit') + ' (' + held + ' already on loan, limit ' + maxLoans + ').';
+            }
+            return 'You can issue at most ' + perIssue + ' units at a time.';
+        };
+        let limitShown = false;                                                  // true while one of the limit messages above is on screen
         const MONTHS   = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const fmtDate  = function (iso) {
             // 2026-11-21 -> 21 Nov 2026 (one date style across the page)
@@ -380,7 +416,8 @@ if (statusModal) {
                 const item = document.createElement('button');
                 item.type = 'button';
                 item.className = 'lookup-item';
-                setLookupItem(item, row.full_name, row.student_staff_id);   // name on the left, ID on the right
+                // name on the left, ID on the right (an inactive borrower is still listed, marked, so staff see why nothing can be issued)
+                setLookupItem(item, row.full_name, row.student_staff_id + (String(row.is_active) === '0' ? ' · Inactive' : ''));
                 item.addEventListener('click', function () { chooseBorrower(row); });
                 resultsBox.append(item);
             });
@@ -389,6 +426,50 @@ if (statusModal) {
 
         const borrowerWarning     = document.getElementById('borrower-warning');
         const borrowerWarningText = document.getElementById('borrower-warning-text');
+        const equipmentHelp       = document.getElementById('equipment-help');    // grey hint under the equipment search
+        const defaultHelp         = equipmentHelp ? equipmentHelp.textContent : '';
+        const noEquipment         = equipmentInput.disabled;                      // nothing at all can be lent today
+        const defaultPlaceholder  = equipmentInput.placeholder;
+        const borrowerChosen = function () { return (parseInt(borrowerId.value, 10) || 0) > 0; };
+
+        function updateBorrowerNotice() {
+            // ONE box under the borrower, so the messages never contradict each other:
+            //   red    = the borrower already holds the most allowed, nothing can be issued (equipment search is switched off)
+            //   yellow = the borrower has overdue loans, but the loan can still be issued
+            const atLimit = borrowerChosen() && atBorrowerLimit();
+            let text = '';
+            if (atLimit && inactive) {
+                text = 'This borrower is inactive, so equipment cannot be issued. Activate them on the Borrowers page first.';
+            } else if (atLimit) {
+                text = 'This borrower already has ' + plural(held, 'item') + ' on loan' + (overdueHeld > 0 ? ' (' + overdueHeld + ' overdue)' : '')
+                     + ', the most allowed. Nothing more can be issued until an item is returned.';
+            } else if (borrowerChosen() && overdueHeld > 0) {
+                text = 'This borrower has ' + plural(overdueHeld, 'overdue loan') + '. You can still issue this loan.';
+            }
+            borrowerWarning.classList.toggle('alert-danger', atLimit);
+            borrowerWarning.classList.toggle('alert-warning', !atLimit);
+            borrowerWarningText.textContent = text;
+            borrowerWarning.hidden = text === '';
+
+            equipmentInput.disabled    = noEquipment || atLimit;
+            equipmentInput.placeholder = atLimit ? (inactive ? 'This borrower is inactive' : 'This borrower cannot take more equipment') : defaultPlaceholder;
+            if (atLimit) {
+                equipmentResults.hidden = true;
+                equipmentError.classList.remove('d-block');                   // the red box above already says it
+                limitShown = false;
+            }
+            updateHelp();
+        }
+
+        function updateHelp() {
+            // The grey hint says how many units can be chosen; it is hidden while a red message is showing (one message at a time)
+            if (!equipmentHelp || noEquipment) return;
+            const atLimit = borrowerChosen() && atBorrowerLimit();
+            equipmentHelp.textContent = (borrowerChosen() && held > 0 && !atLimit)
+                ? 'This borrower has ' + plural(held, 'item') + ' on loan, so you can issue up to ' + plural(maxItems(), 'more unit') + '.'
+                : defaultHelp;
+            equipmentHelp.hidden = atLimit || equipmentError.classList.contains('d-block');
+        }
 
         function chooseBorrower(row) {
             // Remember the chosen borrower and show the ID and name in their own read-only boxes
@@ -399,13 +480,15 @@ if (statusModal) {
             showBorrowerCard(true);                   // the card replaces the search box
             borrowerInput.value = '';
 
-            // Soft warning when this borrower already has overdue loans (the loan can still be issued)
-            const overdue = parseInt(row.overdue_count, 10) || 0;
-            borrowerWarning.hidden = overdue === 0;
-            borrowerWarningText.textContent = overdue === 0 ? '' :
-                'This borrower has ' + overdue + ' overdue loan' + (overdue === 1 ? '' : 's') + '. You can still issue this loan.';
             borrowerError.classList.remove('d-block');
             resultsBox.hidden = true;
+
+            // Overdue warning or limit notice, and the per-borrower limit for the count, the + buttons and the search
+            overdueHeld = parseInt(row.overdue_count, 10) || 0;
+            held        = parseInt(row.held_count, 10) || 0;
+            inactive    = String(row.is_active) === '0';
+            updateBorrowerNotice();
+            syncLimit();
         }
 
         clearButton.addEventListener('click', function () {
@@ -415,7 +498,11 @@ if (statusModal) {
             codeBox.textContent = '';
             nameBox.textContent = '';
             showBorrowerCard(false);                  // back to the search box
-            borrowerWarning.hidden = true;
+            held = 0;                                 // no borrower: only the limit for one issue applies
+            overdueHeld = 0;
+            inactive = false;
+            updateBorrowerNotice();                   // hides the notice and switches the equipment search back on
+            syncLimit();
             borrowerInput.focus();
         });
 
@@ -448,34 +535,53 @@ if (statusModal) {
             }, 0);
         };
         const tooMany = function () {
-            equipmentError.textContent = 'You can issue at most ' + maxItems + ' units at a time.';
+            if (borrowerChosen() && atBorrowerLimit()) { updateBorrowerNotice(); return; }   // already explained under the borrower
+            equipmentError.textContent = limitMessage();
             equipmentError.classList.add('d-block');
+            limitShown = true;
+            updateHelp();
         };
         const unitCount = document.getElementById('unit-count');
         function syncLimit() {
             // After any Qty change, add or remove: show "(N of 5 units)" by the heading, and grey out every + button
             // once the total reaches the limit (each + also stops at its own item's free units)
-            const total = totalUnits();
+            const total = totalUnits(), limit = maxItems();
             if (unitCount) {
-                unitCount.textContent = '(' + total + ' of ' + maxItems + ' units)';
-                unitCount.classList.toggle('is-full', total >= maxItems);
+                // "(3 of 5 units)", or "(2 of 2 units · 3 already on loan)" when the borrower already holds items
+                // No count when the borrower can take nothing (the red box under the borrower explains it)
+                unitCount.textContent = (borrowerChosen() && atBorrowerLimit()) ? '' : '(' + total + ' of ' + limit + ' units)';
+                unitCount.classList.toggle('is-full', total >= limit);
             }
+            let overItem = '';                                                   // a typed Qty above that item's free units
             itemList.querySelectorAll('.qty-stepper').forEach(function (group) {
                 const box = group.querySelector('input');
                 const n = parseInt(box.value, 10) || 1, max = parseInt(box.max, 10) || 1;
-                group.querySelector('[data-qty-step="1"]').disabled = n >= max || total >= maxItems;
+                group.querySelector('[data-qty-step="1"]').disabled = n >= max || total >= limit;
+                if (!overItem && box.validity.rangeOverflow) {
+                    const name = box.closest('tr').dataset.name;
+                    overItem = 'Only ' + box.max + ' unit' + (box.max === '1' ? '' : 's') + ' of ' + name + ' can be issued now.';
+                }
             });
-            if (total > maxItems) tooMany();
-            else if (equipmentError.textContent.indexOf('units at a time') !== -1) equipmentError.classList.remove('d-block');
+            if (total > limit) tooMany();
+            else if (overItem) {
+                // Shown as soon as the number is typed, not only when Issue Equipment is pressed
+                equipmentError.textContent = overItem;
+                equipmentError.classList.add('d-block');
+                limitShown = true;
+            } else if (limitShown || equipmentError.textContent.indexOf('units at a time') !== -1) {
+                equipmentError.classList.remove('d-block');
+                limitShown = false;
+            }
+            updateHelp();
         }
 
         function addItem(it, due, qty) {
             // Add one equipment row (a quantity box, a due date box, a remove button) - at most maxItems units in total
-            if (totalUnits() >= maxItems) {
+            if (totalUnits() >= maxItems()) {
                 tooMany();
                 return;
             }
-            qty = Math.max(1, Math.min(parseInt(qty, 10) || 1, it.max || 1, maxItems - totalUnits()));
+            qty = Math.max(1, Math.min(parseInt(qty, 10) || 1, it.max || 1, maxItems() - totalUnits()));
             equipmentError.classList.remove('d-block');
             itemWrap.hidden = false;                  // show the list before the date box is built (so it can be placed correctly)
 
@@ -571,15 +677,22 @@ if (statusModal) {
             if (it) addItem(it, saved.due || '', saved.qty || 1);
         });
         refreshCount();
+        updateBorrowerNotice();
+        syncLimit();
 
         // --- Submit: check the fields, then ask the staff member to confirm (NFR06) ---
         const confirmModal = document.getElementById('issueConfirmModal');
         issueForm.addEventListener('submit', function (event) {
             event.preventDefault();
-            const hasBorrower  = borrowerId.value !== '';
+            const hasBorrower  = borrowerChosen();                             // the hidden field starts as "0" when nobody is chosen
             const rows         = Array.from(itemList.children);
             const hasEquipment = rows.length > 0;
             borrowerError.classList.toggle('d-block', !hasBorrower);
+            if (hasBorrower && atBorrowerLimit()) {                           // nothing can be issued: show only the red box under the borrower
+                updateBorrowerNotice();
+                dueError.classList.remove('d-block');
+                return;
+            }
             equipmentError.textContent = 'Please select the equipment to issue.';
             equipmentError.classList.toggle('d-block', !hasEquipment);
 
@@ -593,7 +706,7 @@ if (statusModal) {
                         : 'Enter a quantity of 1 or more for ' + row.dataset.name + '.';
                 }
             });
-            if (!qtyProblem && totalUnits() > maxItems) qtyProblem = 'You can issue at most ' + maxItems + ' units at a time.';
+            if (!qtyProblem && totalUnits() > maxItems()) qtyProblem = limitMessage();
             if (qtyProblem) {
                 equipmentError.textContent = qtyProblem;
                 equipmentError.classList.add('d-block');
@@ -610,6 +723,7 @@ if (statusModal) {
             });
             if (dueProblem) dueError.textContent = dueProblem;
             dueError.classList.toggle('d-block', dueProblem !== '');
+            updateHelp();
             if (!hasBorrower || !hasEquipment || qtyProblem || dueProblem) return;
 
             bootstrap.Modal.getOrCreateInstance(confirmModal).show();
@@ -873,7 +987,11 @@ if (statusModal) {
         });
     }
     function bindStepper(group) {
-        // Wire one - / + group (also used by the rows added on the Issue Equipment page)
+        // Wire one - / + group (also used by the rows added on the Issue Equipment page).
+        // Only once per group: rows the Issue page fills in on load already exist when the page-wide loop below runs,
+        // and wiring them twice made one + click add 2 and re-enabled + above the issue limit.
+        if (group.dataset.stepperBound) return;
+        group.dataset.stepperBound = '1';
         const box = group.querySelector("input");
         group.querySelectorAll("[data-qty-step]").forEach(function (btn) {
             btn.addEventListener("click", function () {
@@ -1043,11 +1161,13 @@ if (statusModal) {
     if (borrowerModal) {
         const borrowerForm = borrowerModal.querySelector('form');
         const registeredWrap = document.getElementById('borrower-registered-wrap');
+        const updatedWrap = document.getElementById('borrower-updated-wrap');
 
-        // Register mode hides "Registered By"; Edit mode shows it
+        // Register mode hides "Registered By" and "Last Updated By"; Edit mode shows them
         const setBorrowerMode = function (editing) {
             document.getElementById('borrower-modal-title').textContent = editing ? 'Edit Borrower' : 'Register Borrower';
             registeredWrap.classList.toggle('d-none', !editing);
+            if (updatedWrap) updatedWrap.classList.toggle('d-none', !editing);
         };
 
         borrowerModal.addEventListener('show.bs.modal', function (event) {
@@ -1064,6 +1184,8 @@ if (statusModal) {
             document.getElementById('email').value            = editing ? t.dataset.email : '';
             document.getElementById('contact_number').value   = editing ? t.dataset.contact : '';
             document.getElementById('registered_by').value    = (editing && t.dataset.registeredBy) ? t.dataset.registeredBy : 'Not recorded';
+            const borrowerUpdated = document.getElementById('updated_by');
+            if (borrowerUpdated) borrowerUpdated.value = (editing && t.dataset.updated) ? t.dataset.updated : 'No edits recorded';
             setBorrowerMode(editing);
         });
 
@@ -1115,6 +1237,8 @@ if (statusModal) {
             document.getElementById('default_loan_days').value      = editing ? t.dataset.days : '7';
             document.getElementById('availability_view').value      = editing ? t.dataset.inUse : '';   // e.g. "3 available · 1 on loan"
             document.getElementById('registered_by').value          = (editing && t.dataset.registeredBy) ? t.dataset.registeredBy : 'Not recorded';
+            const equipmentUpdated = document.getElementById('updated_by');
+            if (equipmentUpdated) equipmentUpdated.value = (editing && t.dataset.updated) ? t.dataset.updated : 'No edits recorded';
             setEquipmentMode(editing);
         });
 

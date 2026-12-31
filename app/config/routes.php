@@ -44,6 +44,7 @@ $router->get('staff/dashboard', 'StaffDashboardController@dashboard');
 $router->get('staff/borrowers',       'BorrowerController@index');
 $router->post('staff/borrowers/save', 'BorrowerController@save');
 $router->post('staff/borrowers/delete', 'BorrowerController@delete');
+$router->post('staff/borrowers/status', 'BorrowerController@toggleStatus');
 
 
 // ===== MANAGE EQUIPMENT PAGE (EquipmentController) - UC06, UC07, FR06-FR08 =====

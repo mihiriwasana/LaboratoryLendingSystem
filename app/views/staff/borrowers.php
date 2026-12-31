@@ -5,9 +5,10 @@
  * Sections, top to bottom:
  *   1. Heading + alert messages
  *   2. Search box + "Register Borrower" button
- *   3. Borrower table (Edit / History)
+ *   3. Borrower table (Status switch / Edit / History / Delete)
  *   4. Register / Edit borrower pop-up
  *   5. Delete confirm pop-up
+ *   6. Activate / Deactivate confirm pop-up
  */
 $isEdit = $form['id'] > 0;
 $err = $form['errors'];
@@ -35,7 +36,13 @@ $err = $form['errors'];
         <input type="search" name="q" class="form-control" data-auto-search
                placeholder="Search by name or student/staff ID" autocomplete="off"
                value="<?= e($search) ?>" aria-label="Search borrowers">
-        <?php if ($search !== ''): ?>
+        <?php /* Status filter: Active = can borrow; Inactive = switched off (e.g. left the university) */ ?>
+        <select name="status" class="form-select w-auto" data-auto-submit aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="active" <?= $status === 'active' ? 'selected' : '' ?>>Active</option>
+            <option value="inactive" <?= $status === 'inactive' ? 'selected' : '' ?>>Inactive</option>
+        </select>
+        <?php if ($search !== '' || $status !== ''): ?>
             <a href="<?= url('staff/borrowers') ?>" class="btn btn-outline-secondary px-4 d-flex align-items-center">Reset</a>
         <?php endif; ?>
     </form>
@@ -47,12 +54,12 @@ $err = $form['errors'];
 <div class="table-card mb-4">
     <table id="borrower-table" class="table table-hover align-middle mb-0">
         <thead>
-            <tr><th>Student/Staff ID</th><th>Full Name</th><th>Email</th><th>Contact Number</th><th>Actions</th></tr>
+            <tr><th>Student/Staff ID</th><th>Full Name</th><th>Email</th><th>Contact Number</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody>
         <?php if (!$borrowers): ?>
-            <tr><td colspan="5" class="text-center text-muted py-4">
-                <?= $search !== '' ? 'No borrowers match your search.' : 'No borrowers yet. Click "Register Borrower" to add one.' ?>
+            <tr><td colspan="6" class="text-center text-muted py-4">
+                <?= ($search !== '' || $status !== '') ? 'No borrowers match your search.' : 'No borrowers yet. Click "Register Borrower" to add one.' ?>
             </td></tr>
         <?php endif; ?>
         <?php foreach ($borrowers as $b): ?>
@@ -62,6 +69,21 @@ $err = $form['errors'];
                 <td><?= e($b['email']) ?></td>
                 <td><?= e($b['contact_number'])?> </td>
                 <td>
+                    <?php /* Status switch (same as on the Admin page): clicking it opens the confirm pop-up; it only changes once confirmed and saved */ ?>
+                    <?php $on = (int) $b['is_active'] === 1; ?>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="status-switch <?= $on ? 'is-on' : '' ?>" role="switch"
+                                aria-checked="<?= $on ? 'true' : 'false' ?>"
+                                data-bs-toggle="modal" data-bs-target="#borrowerStatusModal"
+                                data-id="<?= (int) $b['borrower_id'] ?>"
+                                data-name="<?= e($b['full_name'] . ' (' . $b['student_staff_id'] . ')') ?>"
+                                data-active="<?= $on ? '1' : '0' ?>"
+                                title="<?= $on ? 'Click to deactivate' : 'Click to activate' ?>"
+                                aria-label="<?= e($b['full_name']) ?>: <?= $on ? 'Active' : 'Inactive' ?>. Click to change."></button>
+                        <span class="status-switch-label <?= $on ? 'text-active' : 'text-inactive' ?>"><?= $on ? 'Active' : 'Inactive' ?></span>
+                    </div>
+                </td>
+                <td>
                     <div class="d-flex flex-wrap gap-3 align-items-center">
                         <button type="button" class="btn btn-link p-0" data-bs-toggle="modal" data-bs-target="#borrowerModal" data-mode="edit"
                                 data-id="<?= (int) $b['borrower_id'] ?>"
@@ -69,7 +91,8 @@ $err = $form['errors'];
                                 data-name="<?= e($b['full_name']) ?>"
                                 data-email="<?= e($b['email']) ?>"
                                 data-contact="<?= e((string) $b['contact_number']) ?>"
-                                data-registered-by="<?= e($b['registered_by_name'] ?? '') ?>"
+                                data-registered-by="<?= e(borrower_registered($b)) ?>"
+                                data-updated="<?= e(last_updated($b['updated_by_name'] ?? null, $b['updated_at'] ?? null)) ?>"
                                 title="Edit" aria-label="Edit"><?= icon('pencil') ?></button>
                         <?php /* History opens the Borrower History page (UC12) */ ?>
                         <a class="btn btn-link p-0" href="<?=url ('staff/history?borrower='.(int) $b['borrower_id']) ?>" title="History" aria-label="History"><?= icon('history') ?></a>
@@ -88,7 +111,7 @@ $err = $form['errors'];
     <?php
     // Page numbers under the table (shared pager, see views/partials/pagination.php)
     $pagerPath  = 'staff/borrowers';
-    $pagerQuery = ['q' => $search];
+    $pagerQuery = ['q' => $search, 'status' => $status];
     require APP_ROOT . '/views/partials/pagination.php';
     ?>
 
@@ -156,6 +179,13 @@ $err = $form['errors'];
                         <input type="text" class="form-control" id="registered_by" disabled
                                value="<?= e(($form['registered_by'] ?? '') !== '' ? $form['registered_by'] : 'Not recorded') ?>">
                     </div>
+
+                    <?php /* Who last edited this borrower and when (read-only; only when editing) */ ?>
+                    <div class="col-md-6 <?= $isEdit ? '' : 'd-none' ?>" id="borrower-updated-wrap">
+                        <label for="updated_by" class="form-label">Last Updated By</label>
+                        <input type="text" class="form-control" id="updated_by" disabled
+                               value="<?= e($form['updated'] ?? 'No edits recorded') ?>">
+                    </div>
                 </div>
             </div>
 
@@ -187,5 +217,26 @@ $err = $form['errors'];
                 </div>
             </form>
         </div>
+    </div>
+</div>
+
+<?php /* ===== 6. Activate / Deactivate confirm pop-up (filled in by app.js) ===== */ ?>
+<div class="modal fade" id="borrowerStatusModal" tabindex="-1" aria-labelledby="borrowerStatusLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content modal-uniform" action="<?= url('staff/borrowers/status') ?>" method="POST">
+            <?= csrf_field() ?>
+            <input type="hidden" name="borrower_id" id="borrower-status-id" value="">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="borrowerStatusLabel"><span id="borrower-status-title">Deactivate</span> Borrower</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-lead mb-0" id="borrower-status-message"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-brand px-4" id="borrower-status-submit">Deactivate</button>
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </form>
     </div>
 </div>

@@ -100,9 +100,10 @@ class Equipment
         [$where, $params] = $this->filterSql($term, $category, $availability);
 
         // $limit and $offset are cast to int, so they are safe to place straight into the SQL
-        $sql = 'SELECT e.*, r.full_name AS registered_by_name, ' . self::COUNTS_SQL . '
+        $sql = 'SELECT e.*, r.full_name AS registered_by_name, ub.full_name AS updated_by_name, ' . self::COUNTS_SQL . '
                 FROM equipment e
-                LEFT JOIN users r ON r.user_id = e.created_by'
+                LEFT JOIN users r ON r.user_id = e.created_by
+                LEFT JOIN users ub ON ub.user_id = e.updated_by'
              . $where
              . ' ORDER BY e.equipment_code LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
 
@@ -141,10 +142,11 @@ class Equipment
 
     public function findById(int $id): ?array
     {
-        // Get one equipment item (null if not found), with its unit counts and the name of the staff member who registered it
+        // Get one equipment item (null if not found), with its unit counts and the names of the staff who registered and last edited it
         $stmt = $this->db->prepare(
-            'SELECT e.*, u.full_name AS registered_by_name, ' . self::COUNTS_SQL . '
+            'SELECT e.*, u.full_name AS registered_by_name, ub.full_name AS updated_by_name, ' . self::COUNTS_SQL . '
              FROM equipment e LEFT JOIN users u ON u.user_id = e.created_by
+             LEFT JOIN users ub ON ub.user_id = e.updated_by
              WHERE e.equipment_id = ?'
         );
         $stmt->execute([$id]);
@@ -201,15 +203,17 @@ class Equipment
         $stmt->execute([$code, $name, $category, $quantity, $damaged, $condition, $days, $createdBy]);
     }
 
-    public function update(int $id, string $code, string $name, string $category, int $quantity, int $damaged, string $condition, int $days): void
+    public function update(int $id, string $code, string $name, string $category, int $quantity, int $damaged, string $condition, int $days, int $updatedBy): void
     {
-        // FR06: edit an equipment item (units on loan / reserved are not changed here - only issue, return and reservations change them)
+        // FR06: edit an equipment item (units on loan / reserved are not changed here - only issue, return and reservations change them).
+        // updated_by / updated_at remember which staff member made the edit and when
         $stmt = $this->db->prepare(
             'UPDATE equipment
-             SET equipment_code = ?, name = ?, category = ?, quantity = ?, damaged_qty = ?, condition_status = ?, default_loan_days = ?
+             SET equipment_code = ?, name = ?, category = ?, quantity = ?, damaged_qty = ?, condition_status = ?, default_loan_days = ?,
+                 updated_by = ?, updated_at = NOW()
              WHERE equipment_id = ?'
         );
-        $stmt->execute([$code, $name, $category, $quantity, $damaged, $condition, $days, $id]);
+        $stmt->execute([$code, $name, $category, $quantity, $damaged, $condition, $days, $updatedBy, $id]);
     }
 
     public function availableList(int $borrowerId = 0): array
@@ -288,11 +292,13 @@ class Equipment
         return $item;
     }
 
-    public function markRepaired(int $id): bool
+    public function markRepaired(int $id, int $updatedBy): bool
     {
-        // One damaged unit is repaired: lower the damaged count by 1 (never below 0). false = it had no damaged units.
-        $stmt = $this->db->prepare('UPDATE equipment SET damaged_qty = damaged_qty - 1 WHERE equipment_id = ? AND damaged_qty > 0');
-        $stmt->execute([$id]);
+        // One damaged unit is repaired: lower the damaged count by 1 (never below 0) and remember who did it. false = it had no damaged units.
+        $stmt = $this->db->prepare(
+            'UPDATE equipment SET damaged_qty = damaged_qty - 1, updated_by = ?, updated_at = NOW() WHERE equipment_id = ? AND damaged_qty > 0'
+        );
+        $stmt->execute([$updatedBy, $id]);
         return $stmt->rowCount() === 1;
     }
 }

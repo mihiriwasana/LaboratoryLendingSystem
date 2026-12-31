@@ -130,6 +130,8 @@ check($U, 'U07', 'paginate: no rows still gives 1 page', paginate(0, 1, 10)['pag
 check($U, 'U08', 'collectBy: reserved on Friday must be collected Monday 5 PM', Reservation::collectBy('2026-12-25 10:00:00') === '2026-12-28 17:00:00');
 check($U, 'U09', 'collectBy: reserved on Tuesday must be collected Wednesday 5 PM', Reservation::collectBy('2026-12-29 09:00:00') === '2026-12-30 17:00:00');
 check($U, 'U10', 'password_hash stores a hash, and password_verify checks it', ($h = password_hash('Secret-1', PASSWORD_DEFAULT)) !== 'Secret-1' && password_verify('Secret-1', $h) && !password_verify('wrong', $h));
+check($U, 'U15', 'last_updated: never edited shows "No edits recorded", else name and time', last_updated(null, null) === 'No edits recorded' && last_updated('Test Staff', '2026-12-31 15:15:00') === 'Test Staff · 31 Dec 2026, 3:15 PM');
+check($U, 'U16', 'Record stamps: name and time; no date gives the name only; online sign-up and missing name are labelled', record_stamp('Test Staff', '2026-12-12 15:05:00') === 'Test Staff · 12 Dec 2026, 3:05 PM' && record_stamp('Test Staff', null) === 'Test Staff' && registered_stamp(null, '2026-12-17 21:41:00', true) === 'Self-registered online · 17 Dec 2026, 9:41 PM' && registered_stamp(null, null) === 'Not recorded');
 
 $db   = buildTestDatabase();
 $loan = new Loan();
@@ -158,6 +160,10 @@ check($I, 'I06', 'Borrower holding 4 items cannot take 2 more (limit 5)', $loan-
 $afterRefused = (int) $db->query('SELECT COUNT(*) FROM loans')->fetchColumn();
 check($I, 'I07', 'Transaction: two items, the 2nd unavailable, so neither is issued', $loan->issueMany(2, [2 => ['due' => $future, 'qty' => 1], 1 => ['due' => $future, 'qty' => 3]], 1) !== null
     && (int) $db->query('SELECT COUNT(*) FROM loans')->fetchColumn() === $afterRefused);
+$found = (new Borrower())->lookup('S003');
+check($I, 'I08', 'Borrower search gives the items held now, so the page can stop the selection early', count($found) === 1 && (int) $found[0]['held_count'] === 4);
+$msg = (string) $loan->issueMany(3, [2 => ['due' => $future, 'qty' => 2]], 1);
+check($I, 'I09', 'The refusal says how many the borrower has and how many more can be issued', str_contains($msg, 'already has 4') && str_contains($msg, '1 more'), $msg);
 
 echo "\nIntegration tests: return\n";
 $R = 'Integration: return';
@@ -221,6 +227,56 @@ $db->exec('DELETE FROM users WHERE user_id = 2');
 check($D, 'D07', 'SET NULL: deleting a staff account keeps their borrowers (created_by NULL)', $db->query('SELECT created_by FROM borrowers WHERE borrower_id = 2')->fetchColumn() === null);
 $search = (new Borrower())->search("' OR '1'='1", 10, 0);
 check($D, 'D08', "SQL injection: searching ' OR '1'='1 finds nothing (prepared statement)", $search === []);
+
+echo "\nIntegration tests: edit audit\n";
+$A = 'Integration: edit audit';
+$auditRow = fn(string $table, string $key, int $id) => $db->query("SELECT updated_by, updated_at FROM $table WHERE $key = $id")->fetch();
+check($A, 'A01', 'A new borrower starts with no edit recorded', $auditRow('borrowers', 'borrower_id', 3)['updated_at'] === null);
+(new Borrower())->update(3, 'S003', 'Kasun Fernando', 'kasun@test.local', '0779999999', 1);
+$row = $auditRow('borrowers', 'borrower_id', 3);
+check($A, 'A02', 'Editing a borrower records who edited it and when', (int) $row['updated_by'] === 1 && $row['updated_at'] !== null);
+$eq = new Equipment();
+$eq->update(4, 'EQ-004', 'Burette', 'Glassware', 2, 1, 'Good', 7, 1);
+$row = $auditRow('equipment', 'equipment_id', 4);
+check($A, 'A03', 'Editing equipment records who edited it and when', (int) $row['updated_by'] === 1 && $row['updated_at'] !== null);
+$db->exec('UPDATE equipment SET updated_by = NULL, updated_at = NULL WHERE equipment_id = 4');
+check($A, 'A04', 'Mark repaired records who did it (damaged 1 -> 0)', $eq->markRepaired(4, 1) && (int) $auditRow('equipment', 'equipment_id', 4)['updated_by'] === 1 && (int) $db->query('SELECT damaged_qty FROM equipment WHERE equipment_id = 4')->fetchColumn() === 0);
+$found = $eq->findById(4);
+check($A, 'A05', 'The Edit pop-up data includes the editor name', ($found['updated_by_name'] ?? '') === 'Test Staff');
+$db->exec("INSERT INTO equipment (equipment_id, equipment_code, name, category, quantity, default_loan_days, created_by) VALUES (20, 'EQ-020', 'Lux Meter', 'Physics', 2, 3, 1)");
+check($A, 'A06', 'A newly registered item gets its registration date and time automatically', $db->query('SELECT registered_at FROM equipment WHERE equipment_id = 20')->fetchColumn() !== null && str_starts_with(equipment_registered($eq->findById(20)), 'Test Staff · '));
+$newId = (new Borrower())->registerOnline('S020', 'Online Student', 'online@test.local', '0770000000', 'Secret-1');
+check($A, 'A07', 'A student who registered online shows "Self-registered online" with the date', str_starts_with(borrower_registered((new Borrower())->findById($newId)), 'Self-registered online · '));
+$rl = loanRow($db, $ids[0]); $nt = new Notification();
+$nt->log($ids[0], null, 'DueSoon', $rl['due_date'], 'amal@test.local', 'Sent');
+$nt->log($ids[0], 1, 'DueSoon', $rl['due_date'], 'amal@test.local', 'Sent');
+$nt->log($ids[0], null, 'DueSoon', $rl['due_date'], 'amal@test.local', 'Failed');
+$db->exec("UPDATE notifications SET sent_at = DATE_ADD(sent_at, INTERVAL 1 MINUTE) WHERE loan_id = " . (int) $ids[0] . " AND delivery_status = 'Failed'");   // the failed try came a minute later
+$st = $nt->statusByLoan('DueSoon')[$ids[0]] ?? [];
+check($A, 'A08', 'Last Reminder knows who sent it: the latest Sent by staff, the latest attempt by System (automatic)', ($st['last_sent_by'] ?? '') === 'Test Staff' && ($st['last_try_by'] ?? '') === 'System' && str_contains(reminder_note($st), 'Failed on') && str_contains(reminder_note($st), ' · System'));
+
+echo "\nIntegration tests: borrower status\n";
+$B = 'Integration: borrower status';
+$bm = new Borrower();
+check($B, 'B01', 'Every borrower starts Active (existing borrowers are not affected)', (int) $db->query('SELECT COUNT(*) FROM borrowers WHERE is_active = 0')->fetchColumn() === 0);
+$bm->setActive(3, false, 1);
+$row = $db->query('SELECT is_active, updated_by FROM borrowers WHERE borrower_id = 3')->fetch();
+check($B, 'B02', 'Deactivate a borrower: Inactive, and recorded as an edit (who made it)', (int) $row['is_active'] === 0 && (int) $row['updated_by'] === 1);
+$before = (int) $db->query('SELECT COUNT(*) FROM loans')->fetchColumn();
+$msg = (string) $loan->issueMany(3, [1 => ['due' => $future, 'qty' => 1]], 1);
+check($B, 'B03', 'No new loan for an inactive borrower, and nothing is saved', str_contains($msg, 'inactive') && (int) $db->query('SELECT COUNT(*) FROM loans')->fetchColumn() === $before, $msg);
+$msg = (string) $res->reserve(3, 1, 1);
+check($B, 'B04', 'An inactive borrower cannot reserve', str_contains($msg, 'inactive'), $msg);
+$heldIds = $db->query("SELECT loan_id FROM loans WHERE borrower_id = 3 AND status = 'Active' ORDER BY loan_id")->fetchAll(PDO::FETCH_COLUMN);
+check($B, 'B05', 'Loans the borrower already has stay Active and can still be returned', count($heldIds) === 4 && $loan->processReturn((int) $heldIds[0], date('Y-m-d'), 'Good', 1) === null);
+$found = $bm->lookup('S003');
+check($B, 'B06', 'Status filter finds the inactive borrower; Issue page search marks them inactive', $bm->countSearch('', 'inactive') === 1 && $bm->countSearch('', 'active') === 3 && (int) $found[0]['is_active'] === 0);
+$msg = (string) $loan->renew((int) $heldIds[1], 1);
+$details = $loan->findDetails((int) $heldIds[1]);
+check($B, 'B07', 'An inactive borrower\'s loan cannot be renewed (Renew button off on Loan Details), due date unchanged', str_contains($msg, 'inactive') && (int) loanRow($db, (int) $heldIds[1])['renewal_count'] === 0
+    && str_contains((string) $loan->renewBlockReason($details), 'inactive'), $msg);
+$bm->setActive(3, true, 1);
+check($B, 'B08', 'Activate again: the borrower can borrow again', $loan->issueMany(3, [1 => ['due' => $future, 'qty' => 1]], 1) === null && $bm->isActive(3));
 
 /* =====================================================================
  * SECTION 5: SUMMARY

@@ -22,9 +22,13 @@ CREATE TABLE borrowers (
     email             VARCHAR(150) NOT NULL UNIQUE,   -- students log in with it (never the same as a staff email in users)
     contact_number    VARCHAR(20) NOT NULL,
     password_hash     VARCHAR(255) NULL,              -- student login password (NULL = no online account yet)
+    is_active         BOOLEAN NOT NULL DEFAULT TRUE,  -- Inactive = no new loans, reservations or login (current loans stay)
     registered_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_by        INT NULL,                       -- staff member who registered the borrower
-    CONSTRAINT fk_borrowers_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+    updated_by        INT NULL,                       -- staff member who last edited the borrower (NULL = never edited)
+    updated_at        DATETIME NULL,                  -- when that last edit was made
+    CONSTRAINT fk_borrowers_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL,
+    CONSTRAINT fk_borrowers_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL
 ) ENGINE = InnoDB;
 
 CREATE TABLE equipment (
@@ -37,11 +41,15 @@ CREATE TABLE equipment (
     condition_status     ENUM('Good', 'Fair') NOT NULL DEFAULT 'Good',   -- general condition of the usable units
     -- Availability is not stored: available = quantity - damaged_qty - units on loan - units reserved (see Equipment model)
     default_loan_days    INT NOT NULL,
+    registered_at        DATETIME NULL DEFAULT CURRENT_TIMESTAMP,   -- when it was registered (NULL = registered before this was recorded)
     created_by           INT NULL,                    -- staff member who registered the equipment
+    updated_by           INT NULL,                    -- staff member who last edited it or marked a unit repaired (NULL = never)
+    updated_at           DATETIME NULL,               -- when that last change was made
     CONSTRAINT chk_equipment_loan_days CHECK (default_loan_days > 0),
     CONSTRAINT chk_equipment_quantity  CHECK (quantity >= 1),
     CONSTRAINT chk_equipment_damaged   CHECK (damaged_qty BETWEEN 0 AND quantity),
-    CONSTRAINT fk_equipment_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+    CONSTRAINT fk_equipment_created_by FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL,
+    CONSTRAINT fk_equipment_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL
 ) ENGINE = InnoDB;
 
 -- One Issue Equipment action = one batch; each item in it is its own loan (loans issued before batches existed have batch_id NULL)

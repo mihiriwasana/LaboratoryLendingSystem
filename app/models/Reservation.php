@@ -62,7 +62,13 @@ class Reservation
         $this->db->beginTransaction();
         try {
             // Lock the student's row so two quick clicks cannot both pass the limits below
-            $this->db->prepare('SELECT borrower_id FROM borrowers WHERE borrower_id = ? FOR UPDATE')->execute([$borrowerId]);
+            $lock = $this->db->prepare('SELECT is_active FROM borrowers WHERE borrower_id = ? FOR UPDATE');
+            $lock->execute([$borrowerId]);
+            $active = $lock->fetchColumn();
+            if ($active !== false && (int) $active === 0) {
+                // Deactivated while still logged in: no new reservations
+                return $this->stop('Your account is inactive. Please contact the laboratory.');
+            }
 
             if ((new Loan())->overdueCountForBorrower($borrowerId) > 0) {
                 return $this->stop('You have an overdue item. Please return it to the lab before reserving more equipment.');

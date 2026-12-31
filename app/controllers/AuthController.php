@@ -59,6 +59,10 @@ class AuthController extends Controller
             if (!$borrower || !$borrower['password_hash'] || !password_verify($password, $borrower['password_hash'])) {
                 $this->failLogin('Invalid email or password.', $email);
             }
+            // Inactive borrower (switched off by the lab staff): right password, but no login
+            if (!(int) $borrower['is_active']) {
+                $this->failLogin('Your account is inactive. Please contact the laboratory.', $email);
+            }
             Auth::loginStudent($borrower);
             $this->redirect(Auth::homePath(User::ROLE_STUDENT));
         }

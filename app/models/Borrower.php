@@ -19,34 +19,42 @@ class Borrower
      * SECTION 1: MANAGE BORROWERS PAGE  (used by BorrowerController)
      * ===================================================================== */
 
-        private function filterSql(string $term): array
+        private function filterSql(string $term, string $status = ''): array
     {
         // Build the WHERE part once, so the row count and the list use the same filter
-        if ($term === '') {
-            return ['', []];
+        // $status: '' = everyone, 'active' or 'inactive'
+        $parts = [];
+        $params = [];
+        if ($term !== '') {
+            $like = '%' . $term . '%';
+            $parts[] = '(b.full_name LIKE ? OR b.student_staff_id LIKE ?)';
+            array_push($params, $like, $like);
         }
-        $like = '%' . $term . '%';
-        return [' WHERE b.full_name LIKE ? OR b.student_staff_id LIKE ?', [$like, $like]];
+        if ($status === 'active' || $status === 'inactive') {
+            $parts[] = 'b.is_active = ' . ($status === 'active' ? '1' : '0');
+        }
+        return [$parts ? ' WHERE ' . implode(' AND ', $parts) : '', $params];
     }
 
-    public function countSearch(string $term = ''): int
+    public function countSearch(string $term = '', string $status = ''): int
     {
         // Total number of borrowers that match the search (for the pager)
-        [$where, $params] = $this->filterSql($term);
+        [$where, $params] = $this->filterSql($term, $status);
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM borrowers b' . $where);
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
     }
 
-    public function search(string $term, int $limit, int $offset): array
+    public function search(string $term, int $limit, int $offset, string $status = ''): array
     {
         // FR06/FR07: ONE PAGE of borrowers; if a term is given, match name or student/staff ID
-        [$where, $params] = $this->filterSql($term);
+        [$where, $params] = $this->filterSql($term, $status);
 
         // $limit and $offset are cast to int, so they are safe to place straight into the SQL
-        // LEFT JOIN gives the "Registered By" name shown in the Edit pop-up
-        $sql = 'SELECT b.*, u.full_name AS registered_by_name
-                FROM borrowers b LEFT JOIN users u ON u.user_id = b.created_by' . $where
+        // LEFT JOINs give the "Registered By" and "Last Updated By" names shown in the Edit pop-up
+        $sql = 'SELECT b.*, u.full_name AS registered_by_name, ub.full_name AS updated_by_name
+                FROM borrowers b LEFT JOIN users u ON u.user_id = b.created_by
+                LEFT JOIN users ub ON ub.user_id = b.updated_by' . $where
              . ' ORDER BY b.full_name LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
 
         $stmt = $this->db->prepare($sql);
@@ -57,10 +65,11 @@ class Borrower
 
     public function findById(int $id): ?array
     {
-        // Get one borrower for the Edit form (null if not found), with the name of the staff member who registered them
+        // Get one borrower for the Edit form (null if not found), with the names of the staff who registered and last edited them
         $stmt = $this->db->prepare(
-            'SELECT b.*, u.full_name AS registered_by_name
+            'SELECT b.*, u.full_name AS registered_by_name, ub.full_name AS updated_by_name
              FROM borrowers b LEFT JOIN users u ON u.user_id = b.created_by
+             LEFT JOIN users ub ON ub.user_id = b.updated_by
              WHERE b.borrower_id = ?'
         );
         $stmt->execute([$id]);
@@ -101,25 +110,45 @@ class Borrower
         $stmt->execute([$id]);
     }
 
-    public function update(int $id, string $studentStaffId, string $name, string $email, string $contact): void
+    public function update(int $id, string $studentStaffId, string $name, string $email, string $contact, int $updatedBy): void
     {
-        // FR08: edit an existing borrower
+        // FR08: edit an existing borrower, remembering which staff member made the edit and when
         $stmt = $this->db->prepare(
             'UPDATE borrowers
-             SET student_staff_id = ?, full_name = ?, email = ?, contact_number = ?
+             SET student_staff_id = ?, full_name = ?, email = ?, contact_number = ?, updated_by = ?, updated_at = NOW()
              WHERE borrower_id = ?'
         );
-        $stmt->execute([$studentStaffId, $name, $email, $contact, $id]);
+        $stmt->execute([$studentStaffId, $name, $email, $contact, $updatedBy, $id]);
+    }
+
+    public function setActive(int $id, bool $active, int $updatedBy): void
+    {
+        // Activate or deactivate a borrower; recorded as an edit ("Last Updated By"). Their loans are not touched
+        $stmt = $this->db->prepare(
+            'UPDATE borrowers SET is_active = ?, updated_by = ?, updated_at = NOW() WHERE borrower_id = ?'
+        );
+        $stmt->execute([$active ? 1 : 0, $updatedBy, $id]);
+    }
+
+    public function isActive(int $id): bool
+    {
+        // Is this borrower Active? (an unknown id counts as not active)
+        $stmt = $this->db->prepare('SELECT is_active FROM borrowers WHERE borrower_id = ?');
+        $stmt->execute([$id]);
+        return (int) $stmt->fetchColumn() === 1;
     }
 
     public function lookup(string $term, int $limit = 8): array
     {
-        // Issue Loan type-ahead: up to $limit borrowers whose name or student/staff ID matches
+        // Issue Loan type-ahead: up to $limit borrowers whose name or student/staff ID matches.
+        // held_count = items they hold now (Active or Overdue), so the page can apply the per-borrower limit before saving
         $like = '%' . $term . '%';
         $stmt = $this->db->prepare(
-            "SELECT b.borrower_id, b.student_staff_id, b.full_name,
+            "SELECT b.borrower_id, b.student_staff_id, b.full_name, b.is_active,
                     (SELECT COUNT(*) FROM loans l WHERE l.borrower_id = b.borrower_id
-                       AND (l.status = 'Overdue' OR (l.status = 'Active' AND l.due_date < CURDATE()))) AS overdue_count
+                       AND (l.status = 'Overdue' OR (l.status = 'Active' AND l.due_date < CURDATE()))) AS overdue_count,
+                    (SELECT COUNT(*) FROM loans h WHERE h.borrower_id = b.borrower_id
+                       AND h.status IN ('Active', 'Overdue')) AS held_count
              FROM borrowers b
              WHERE b.full_name LIKE ? OR b.student_staff_id LIKE ?
              ORDER BY b.full_name LIMIT " . (int) $limit

@@ -22,14 +22,21 @@ class Notification
 
     public function statusByLoan(string $type): array
     {
-        // Reminder status of each loan for its CURRENT due date (a renewed loan starts again): loan_id => row
+        // Reminder status of each loan for its CURRENT due date (a renewed loan starts again): loan_id => row.
+        // last_sent_by / last_try_by = who sent the latest Sent email / the latest attempt: the staff name, or "System" for the
+        // daily automatic email (same wording as the Notifications page). GROUP_CONCAT newest first, then the first name is kept.
         $stmt = $this->db->prepare(
             "SELECT n.loan_id,
                     SUM(n.delivery_status = 'Sent') AS sent_count,
                     MAX(CASE WHEN n.delivery_status = 'Sent' THEN n.sent_at END) AS last_sent,
-                    MAX(n.sent_at) AS last_try
+                    MAX(n.sent_at) AS last_try,
+                    SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN n.delivery_status = 'Sent' THEN COALESCE(u.full_name, 'System') END
+                                                 ORDER BY n.sent_at DESC, n.notification_id DESC SEPARATOR '|'), '|', 1) AS last_sent_by,
+                    SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(u.full_name, 'System')
+                                                 ORDER BY n.sent_at DESC, n.notification_id DESC SEPARATOR '|'), '|', 1) AS last_try_by
              FROM notifications n
              JOIN loans l ON l.loan_id = n.loan_id
+             LEFT JOIN users u ON u.user_id = n.sent_by
              WHERE n.reminder_type = ? AND (n.due_date IS NULL OR n.due_date = l.due_date)
              GROUP BY n.loan_id"
         );

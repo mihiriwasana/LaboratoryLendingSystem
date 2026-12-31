@@ -116,7 +116,8 @@ $err = $form['errors'];
                                 data-condition="<?= e($i['condition_status']) ?>"
                                 data-days="<?= (int) $i['default_loan_days'] ?>"
                                 data-in-use="<?= e(EquipmentController::usageText($i)) ?>"
-                                data-registered-by="<?= e($i['registered_by_name'] ?? '') ?>"
+                                data-registered-by="<?= e(equipment_registered($i)) ?>"
+                                data-updated="<?= e(last_updated($i['updated_by_name'] ?? null, $i['updated_at'] ?? null)) ?>"
                                 title="Edit" aria-label="Edit"><?= icon('pencil') ?></button>
                         <?php /* Delete opens the confirm pop-up below; the server refuses items that have loan records */ ?>
                         <button type="button" class="btn btn-link btn-delete p-0" data-bs-toggle="modal" data-bs-target="#deleteModal"
@@ -271,7 +272,7 @@ $err = $form['errors'];
                 </div>
 
                 <?php /* Section 3 (only when editing): read-only record details. app.js shows or hides this whole block.
-                        Units now: a new item starts with every undamaged unit available. Registered By: "Not recorded" for older rows. */ ?>
+                        Units now: a new item starts with every undamaged unit available. Registered By / Last Updated By: "Name · date, time" (older items show the name only). */ ?>
                 <div class="<?= $isEdit ? '' : 'd-none' ?>" id="equipment-registered-wrap">
                     <div class="row g-3 mt-1">
                         <div class="col-md-6" id="equipment-availability-wrap">
@@ -282,6 +283,12 @@ $err = $form['errors'];
                             <label for="registered_by" class="form-label">Registered By</label>
                             <input type="text" class="form-control" id="registered_by" disabled
                                    value="<?= e(($form['registered_by'] ?? '') !== '' ? $form['registered_by'] : 'Not recorded') ?>">
+                        </div>
+                        <?php /* Who last edited this item (Edit or Mark repaired) and when */ ?>
+                        <div class="col-md-6">
+                            <label for="updated_by" class="form-label">Last Updated By</label>
+                            <input type="text" class="form-control" id="updated_by" disabled
+                                   value="<?= e($form['updated'] ?? 'No edits recorded') ?>">
                         </div>
                     </div>
                 </div>

@@ -112,6 +112,42 @@ function fmt_date_time(?string $value): string
     return date('His', $time) === '000000' ? date('j M Y', $time) : date('j M Y, g:i A', $time);
 }
 
+/* ---------- Record details in the Edit pop-ups ("Registered By" and "Last Updated By") ----------
+   Both boxes use ONE format: "Name · 31 Dec 2026, 3:15 PM". */
+
+function record_stamp(?string $name, ?string $at, string $noName = 'Not recorded'): string
+{
+    // Who and when in one line. No name gives $noName; no date (older records) gives the name only - a date is never invented
+    $who = ($name ?? '') !== '' ? $name : $noName;
+    return $at ? $who . ' · ' . fmt_datetime($at) : $who;
+}
+
+function registered_stamp(?string $name, ?string $at, bool $online = false): string
+{
+    // "Registered By": the staff member and date; a student who registered on the website has no staff member
+    return record_stamp($name, $at, $online ? 'Self-registered online' : 'Not recorded');
+}
+
+function last_updated(?string $name, ?string $at): string
+{
+    // "Last Updated By": never edited (or edited before this was recorded) gives "No edits recorded"
+    return $at ? record_stamp($name, $at) : 'No edits recorded';
+}
+
+function borrower_registered(array $b): string
+{
+    // Registered By for a borrower row. No staff member + a login password = they registered online
+    // (staff accounts are only deactivated, never deleted, so created_by is not emptied later; the same rule as the Profile page)
+    $online = empty($b['created_by']) && !empty($b['password_hash']);
+    return registered_stamp($b['registered_by_name'] ?? null, $b['registered_at'] ?? null, $online);
+}
+
+function equipment_registered(array $e): string
+{
+    // Registered By for an equipment row (items registered before registered_at existed show the name only)
+    return registered_stamp($e['registered_by_name'] ?? null, $e['registered_at'] ?? null);
+}
+
 
 /* ---------- Pagination ---------- */
 
@@ -215,15 +251,18 @@ function reminded_today(?array $r): bool
 
 function reminder_note(?array $r): string
 {
-    // "Last Reminder" cell: "Sent on 16 Dec 2026" (or Failed on / Not sent), with the time and how often below.
+    // "Last Reminder" cell: the date, and below it the time and who sent it ("9:30 AM · System" for the daily automatic email,
+    // "6:27 PM · wathma shalani" for one sent by staff), plus how often. Failed: "Failed on ..." with the same line.
     // $r is the loan's row from Notification::statusByLoan(), or null
     if (!$r) {
         return '<span class="cell-sub">Not sent</span>';
     }
+    $by = fn(?string $name) => ($name ?? '') !== '' ? ' · ' . $name : '';
     if (!$r['last_sent'] || $r['last_try'] > $r['last_sent']) {
-        return '<div class="fw-semibold text-danger">Failed on ' . e(fmt_date($r['last_try'])) . '</div><div class="cell-sub">' . e(fmt_time($r['last_try'])) . '</div>';
+        return '<div class="fw-semibold text-danger">Failed on ' . e(fmt_date($r['last_try'])) . '</div><div class="cell-sub">'
+             . e(fmt_time($r['last_try']) . $by($r['last_try_by'] ?? null)) . '</div>';
     }
     $count = (int) $r['sent_count'];
-    $time  = fmt_time($r['last_sent']) . ($count > 1 ? ' (' . $count . ' times)' : '');
+    $time  = fmt_time($r['last_sent']) . $by($r['last_sent_by'] ?? null) . ($count > 1 ? ' (' . $count . ' times)' : '');
     return '<div class="fw-semibold">' . e(fmt_date($r['last_sent'])) . '</div><div class="cell-sub">' . e($time) . '</div>';
 }

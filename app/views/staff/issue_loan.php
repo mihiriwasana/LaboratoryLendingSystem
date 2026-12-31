@@ -39,6 +39,7 @@ $err = $form['errors'];
 <div class="form-card mt-3">
     <form id="issue-form" action="<?= url('staff/issue-loan/save') ?>" method="POST" novalidate
           data-today="<?= e($today) ?>" data-extension="<?= (int) Loan::MAX_EXTENSION_DAYS ?>" data-max-items="<?= (int) $maxItems ?>"
+          data-max-loans="<?= (int) $maxLoans ?>" data-held="<?= (int) $borrowerHeld ?>" data-overdue="<?= (int) $borrowerOverdue ?>" data-inactive="<?= !empty($borrowerInactive) ? '1' : '0' ?>"
           data-issued-text="<?= e(fmt_datetime(date('Y-m-d H:i:s'))) ?>"
           data-selected="<?= e(json_encode($form['items'])) ?>">
         <?= csrf_field() ?>
@@ -130,7 +131,8 @@ $err = $form['errors'];
             <div id="equipment-error" class="invalid-feedback field-error <?= isset($err['equipment']) ? 'd-block' : '' ?>">
                 <?= e($err['equipment'] ?? 'Please select the equipment to issue.') ?>
             </div>
-            <div class="form-text"><?= $equipment ? 'Only equipment with free units is shown. You can issue up to ' . (int) $maxItems . ' units in total.' : 'No equipment is currently available.' ?></div>
+            <?php /* Hint under the search; app.js changes it for a borrower who already has items on loan, and hides it while a red message shows */ ?>
+            <div class="form-text" id="equipment-help"><?= $equipment ? 'Only equipment with free units is shown. You can issue up to ' . (int) $maxItems . ' units at a time.' : 'No equipment is currently available.' ?></div>
         </div>
         </div>
         </div>
