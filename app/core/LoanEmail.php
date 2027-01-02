@@ -214,7 +214,7 @@ class LoanEmail
         // The email is sent after the page has reached the browser (Mailer::later), so the return / renewal is not slowed down.
         // A failed email shows as "Failed" on the Notifications page.
         Mailer::later($email, $name, $subject, $text, $html, function (?string $problem) use ($loans, $type, $staff, $email) {
-            // Log one row per item. If the database has not been updated yet (add_activity_emails.sql), the email is
+            // Log one row per item. If the database has not been updated yet (upgrade.sql, step 12), the email is
             // still sent and the return / renewal stays saved; only the log row is skipped.
             try {
                 $log = new Notification();

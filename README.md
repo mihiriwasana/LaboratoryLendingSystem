@@ -20,7 +20,7 @@ No Composer install is needed. PHPMailer and Bootstrap are already included in `
 2. **Start Apache and MySQL** in the XAMPP Control Panel.
 3. **Create the database.** Open phpMyAdmin, choose Import, and import `database/schema.sql`.
    This creates the `lab_lending` database with all tables.
-   (The other `.sql` files in `database/` are upgrade scripts for older copies of the database. A new install does not need them.)
+   (`database/upgrade.sql` is only for older copies of the database. A new install does not need it.)
 4. **Create the settings file.** Copy `app/config/env.example.php` to `app/config/env.php` and fill in:
    - the database details (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`)
    - the SMTP details for sending emails (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`)
@@ -63,7 +63,7 @@ app/
   views/        HTML pages, layouts and error pages
   lib/          PHPMailer
 public/         index.php (every request enters here), CSS, JavaScript, images
-database/       schema.sql, upgrade scripts, setup_admin.php
+database/       schema.sql (new installs), upgrade.sql (older databases), setup_admin.php
 scripts/        daily reminder script
 tests/          unit and integration tests (run_tests.php)
 postman/        Postman collection

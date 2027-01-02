@@ -1,6 +1,6 @@
 <?php
 /**
- * STAFF DASHBOARD controller - Laboratory Staff home page (placeholder until the UI is built).
+ * STAFF DASHBOARD controller - Laboratory Staff home page.
  *
  * Page: /staff/dashboard   View: app/views/staff/dashboard.php
  * (The administrator's page is AdminController -> /admin/dashboard.)
@@ -48,6 +48,6 @@ class StaffDashboardController extends Controller
             'error'         => flash('error'),
 
 
-    ],'staff'); //staff <layout-staff class="php"></layout-staff>
+    ],'staff'); 
     }
 }
